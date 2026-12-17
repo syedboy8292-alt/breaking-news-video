@@ -6,6 +6,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - name: Install FFmpeg
@@ -15,10 +16,10 @@ jobs:
           HOOK_TEXT: ${{ github.event.client_payload.hook_text }}
           MOOD_COLOR: ${{ github.event.client_payload.mood_color }}
         run: python3 make_video.py
-      - name: Upload Video to Catbox (Free Direct MP4 Link)
+      - name: Upload Video (Fast Temporary Direct MP4 Link)
         id: upload
         run: |
-          URL=$(curl -s -F "reqtype=fileupload" -F "fileToUpload=@output.mp4" https://catbox.moe)
+          URL=$(curl -s --max-time 45 -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@output.mp4" https://catbox.moe)
           echo "video_url=$URL" >> $GITHUB_OUTPUT
       - name: Send Video URL back to Activepieces
         run: |
