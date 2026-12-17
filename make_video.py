@@ -2,8 +2,13 @@ import os
 import subprocess
 import textwrap
 
-hook_text = os.environ.get("HOOK_TEXT", "BREAKING NEWS UPDATE")
-mood_color = os.environ.get("MOOD_COLOR", "#D90429")
+hook_text = os.environ.get("HOOK_TEXT", "").strip()
+if not hook_text:
+    hook_text = "BREAKING NEWS UPDATE"
+
+mood_color = os.environ.get("MOOD_COLOR", "").strip()
+if not mood_color or not mood_color.startswith("#"):
+    mood_color = "#D90429"
 
 wrapped_text = "\n".join(textwrap.wrap(hook_text.upper(), width=22))
 with open("hook.txt", "w", encoding="utf-8") as f:
