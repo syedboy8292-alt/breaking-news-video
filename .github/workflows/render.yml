@@ -9,7 +9,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu jq
       - name: Generate Video
         env:
           HOOK_TEXT: ${{ github.event.client_payload.hook_text }}
@@ -22,6 +22,7 @@ jobs:
           echo "video_url=$URL" >> $GITHUB_OUTPUT
       - name: Send Video URL back to Activepieces
         run: |
+          jq -n --arg url "${{ steps.upload.outputs.video_url }}" --arg cap "${{ github.event.client_payload.full_post }}" '{video_url: $url, caption: $cap}' | \
           curl -X POST "${{ github.event.client_payload.webhook_url }}" \
           -H "Content-Type: application/json" \
-          -d "{\"video_url\": \"${{ steps.upload.outputs.video_url }}\", \"caption\": \"${{ github.event.client_payload.hook_text }}\"}"
+          -d @-
