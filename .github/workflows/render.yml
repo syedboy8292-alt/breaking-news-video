@@ -16,17 +16,46 @@ jobs:
           HOOK_TEXT: ${{ github.event.client_payload.hook_text }}
           MOOD_COLOR: ${{ github.event.client_payload.mood_color }}
         run: python3 make_video.py
-      - name: Upload Video (Fast Direct MP4 Link)
-        id: upload
+      - name: Upload Video to Temp Host
+        id: temp
         run: |
-          URL=$(curl -s --max-time 45 -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@output.mp4" https://litterbox.catbox.moe/resources/internals/api.php)
+          URL=$(curl -s --max-time 45 -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@output.mp4" https://catbox.moe)
           if [[ "$URL" != https://* ]]; then
-            URL=$(curl -s --max-time 45 -F "reqtype=fileupload" -F "fileToUpload=@output.mp4" https://catbox.moe/user/api.php)
+            URL=$(curl -s --max-time 45 -F "reqtype=fileupload" -F "fileToUpload=@output.mp4" https://catbox.moe)
           fi
           echo "video_url=$URL" >> $GITHUB_OUTPUT
-      - name: Send Video URL back to Activepieces
+      - name: Upload Video to Buffer & Publish to Facebook
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          CAPTION: ${{ github.event.client_payload.full_post }}
+          VIDEO_URL: ${{ steps.temp.outputs.video_url }}
         run: |
-          jq -n --arg url "${{ steps.upload.outputs.video_url }}" --arg cap "${{ github.event.client_payload.full_post }}" '{video_url: $url, caption: $cap}' | \
-          curl -X POST "${{ github.event.client_payload.webhook_url }}" \
-          -H "Content-Type: application/json" \
-          -d @-
+          ORG_ID=$(curl -s -X POST https://buffer.com \
+            -H "Authorization: Bearer $BUFFER_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{"query":"{ account { organizations { id } } }"}' | jq -r '.data.account.organizations[0].id')
+
+          ASSET_ID=$(curl -s -X POST https://uploads.buffer.com/uploads/url \
+            -H "Authorization: Bearer $BUFFER_API_KEY" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: wait=30" \
+            -d "$(jq -n --arg url "$VIDEO_URL" --arg org "$ORG_ID" '{url: $url, metadata: {name: "breaking_news.mp4", organizationId: $org}}')" | jq -r '.id')
+
+          QUERY='mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id } } ... on MutationError { message } } }'
+          PAYLOAD=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$ASSET_ID" '{
+            query: $q,
+            variables: {
+              input: {
+                channelId: "6b226b5cb77058c040e3e4b8",
+                text: $text,
+                schedulingType: "automatic",
+                mode: "shareNow",
+                assets: [ { video: { id: $asset } } ]
+              }
+            }
+          }')
+
+          curl -s -X POST https://buffer.com \
+            -H "Authorization: Bearer $BUFFER_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD"
