@@ -16,30 +16,30 @@ jobs:
           HOOK_TEXT: ${{ github.event.client_payload.hook_text }}
           MOOD_COLOR: ${{ github.event.client_payload.mood_color }}
         run: python3 make_video.py
-      - name: Upload Video to Temp Host
-        id: temp
-        run: |
-          URL=$(curl -s --max-time 45 -F "reqtype=fileupload" -F "time=72h" -F "fileToUpload=@output.mp4" https://catbox.moe)
-          if [[ "$URL" != https://* ]]; then
-            URL=$(curl -s --max-time 45 -F "reqtype=fileupload" -F "fileToUpload=@output.mp4" https://catbox.moe)
-          fi
-          echo "video_url=$URL" >> $GITHUB_OUTPUT
       - name: Upload Video to Buffer & Publish to Facebook
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           CAPTION: ${{ github.event.client_payload.full_post }}
-          VIDEO_URL: ${{ steps.temp.outputs.video_url }}
         run: |
-          ORG_ID=$(curl -s -X POST https://buffer.com \
+          ORG_ID=$(curl -s -X POST "https://api.buffer.com" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
             -d '{"query":"{ account { organizations { id } } }"}' | jq -r '.data.account.organizations[0].id')
 
-          ASSET_ID=$(curl -s -X POST https://uploads.buffer.com/uploads/url \
+          FILE="output.mp4"
+          FILE_SIZE=$(wc -c < "$FILE" | tr -d ' ')
+          FNAME_B64=$(printf '%s' "breaking_news.mp4" | base64 | tr -d '\n')
+          ORG_B64=$(printf '%s' "$ORG_ID" | base64 | tr -d '\n')
+
+          UPLOAD_RES=$(curl -s -X POST "https://uploads.buffer.com/uploads" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
-            -H "Content-Type: application/json" \
-            -H "Prefer: wait=30" \
-            -d "$(jq -n --arg url "$VIDEO_URL" --arg org "$ORG_ID" '{url: $url, metadata: {name: "breaking_news.mp4", organizationId: $org}}')" | jq -r '.id')
+            -H "Tus-Resumable: 1.0.0" \
+            -H "Content-Type: application/offset+octet-stream" \
+            -H "Upload-Length: $FILE_SIZE" \
+            -H "Upload-Metadata: filename $FNAME_B64,organizationId $ORG_B64" \
+            --data-binary @"$FILE")
+
+          ASSET_ID=$(echo "$UPLOAD_RES" | jq -r '.id')
 
           QUERY='mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id } } ... on MutationError { message } } }'
           PAYLOAD=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$ASSET_ID" '{
@@ -55,7 +55,7 @@ jobs:
             }
           }')
 
-          curl -s -X POST https://buffer.com \
+          curl -s -X POST "https://api.buffer.com" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
             -d "$PAYLOAD"
