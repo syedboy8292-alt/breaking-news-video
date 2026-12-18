@@ -16,12 +16,12 @@ jobs:
           HOOK_TEXT: ${{ github.event.client_payload.hook_text }}
           MOOD_COLOR: ${{ github.event.client_payload.mood_color }}
         run: python3 make_video.py
-      - name: Upload Video to Buffer & Publish to Facebook
+      - name: Upload Video to Buffer & Publish Reel + Post
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           CAPTION: ${{ github.event.client_payload.full_post }}
         run: |
-          ORG_ID=$(curl -s -X POST "https://api.buffer.com" \
+          ORG_ID=$(curl -s -X POST "https://buffer.com" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
             -d '{"query":"{ account { organizations { id } } }"}' | jq -r '.data.account.organizations[0].id')
@@ -31,18 +31,19 @@ jobs:
           FNAME_B64=$(printf '%s' "breaking_news.mp4" | base64 | tr -d '\n')
           ORG_B64=$(printf '%s' "$ORG_ID" | base64 | tr -d '\n')
 
-          UPLOAD_RES=$(curl -s -X POST "https://uploads.buffer.com/uploads" \
+          # Upload 1 for Facebook Reel
+          UPLOAD_REEL=$(curl -s -X POST "https://buffer.com" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Tus-Resumable: 1.0.0" \
             -H "Content-Type: application/offset+octet-stream" \
             -H "Upload-Length: $FILE_SIZE" \
             -H "Upload-Metadata: filename $FNAME_B64,organizationId $ORG_B64" \
             --data-binary @"$FILE")
-
-          ASSET_ID=$(echo "$UPLOAD_RES" | jq -r '.id')
+          REEL_ASSET_ID=$(echo "$UPLOAD_REEL" | jq -r '.id')
 
           QUERY='mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id } } ... on MutationError { message } } }'
-          PAYLOAD=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$ASSET_ID" '{
+
+          PAYLOAD_REEL=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$REEL_ASSET_ID" '{
             query: $q,
             variables: {
               input: {
@@ -50,12 +51,52 @@ jobs:
                 text: $text,
                 schedulingType: "automatic",
                 mode: "shareNow",
+                metadata: {
+                  facebook: {
+                    type: "reel"
+                  }
+                },
                 assets: [ { video: { id: $asset } } ]
               }
             }
           }')
 
-          curl -s -X POST "https://api.buffer.com" \
+          REEL_RES=$(curl -s -X POST "https://buffer.com" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
-            -d "$PAYLOAD"
+            -d "$PAYLOAD_REEL")
+          echo "REEL_RES: $REEL_RES"
+
+          # Upload 2 for Facebook Video Post
+          UPLOAD_POST=$(curl -s -X POST "https://buffer.com" \
+            -H "Authorization: Bearer $BUFFER_API_KEY" \
+            -H "Tus-Resumable: 1.0.0" \
+            -H "Content-Type: application/offset+octet-stream" \
+            -H "Upload-Length: $FILE_SIZE" \
+            -H "Upload-Metadata: filename $FNAME_B64,organizationId $ORG_B64" \
+            --data-binary @"$FILE")
+          POST_ASSET_ID=$(echo "$UPLOAD_POST" | jq -r '.id')
+
+          PAYLOAD_POST=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$POST_ASSET_ID" '{
+            query: $q,
+            variables: {
+              input: {
+                channelId: "6b226b5cb77058c040e3e4b8",
+                text: $text,
+                schedulingType: "automatic",
+                mode: "shareNow",
+                metadata: {
+                  facebook: {
+                    type: "post"
+                  }
+                },
+                assets: [ { video: { id: $asset } } ]
+              }
+            }
+          }')
+
+          POST_RES=$(curl -s -X POST "https://buffer.com" \
+            -H "Authorization: Bearer $BUFFER_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD_POST")
+          echo "POST_RES: $POST_RES"
