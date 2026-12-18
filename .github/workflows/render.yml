@@ -11,19 +11,23 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install FFmpeg and Tamil Fonts
         run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq
-      - name: Generate Video
+      - name: Parse JSON & Generate Video
         env:
-          HOOK_TEXT: ${{ github.event.client_payload.hook_text }}
-          MOOD_COLOR: ${{ github.event.client_payload.mood_color }}
-        run: python3 make_video.py
+          RAW_JSON: ${{ github.event.client_payload.raw_json }}
+        run: |
+          CLEAN_JSON=$(echo "$RAW_JSON" | sed 's/```json//g; s/```//g')
+          export HOOK_TEXT=$(echo "$CLEAN_JSON" | jq -r '.hook_text // "முக்கிய செய்தி"')
+          export MOOD_COLOR=$(echo "$CLEAN_JSON" | jq -r '.mood_color // "#D90429"')
+          echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
+          python3 make_video.py
       - name: Publish Reel (Video) & Text Post (Full Tamil News)
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-          CAPTION: ${{ github.event.client_payload.full_post }}
         run: |
           DOMAIN="buffer.com"
           API_URL="https://api.${DOMAIN}"
           UP_URL="https://uploads.${DOMAIN}/uploads"
+          CAPTION=$(cat full_post.txt)
 
           ORG_ID=$(curl -s -X POST "$API_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
