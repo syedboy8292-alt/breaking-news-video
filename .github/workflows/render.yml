@@ -21,7 +21,11 @@ jobs:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           CAPTION: ${{ github.event.client_payload.full_post }}
         run: |
-          ORG_ID=$(curl -s -X POST "https://buffer.com" \
+          DOMAIN="buffer.com"
+          API_URL="https://api.${DOMAIN}"
+          UP_URL="https://uploads.${DOMAIN}/uploads"
+
+          ORG_ID=$(curl -s -X POST "$API_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
             -d '{"query":"{ account { organizations { id } } }"}' | jq -r '.data.account.organizations[0].id')
@@ -31,8 +35,8 @@ jobs:
           FNAME_B64=$(printf '%s' "breaking_news.mp4" | base64 | tr -d '\n')
           ORG_B64=$(printf '%s' "$ORG_ID" | base64 | tr -d '\n')
 
-          # Upload 1 for Facebook Reel
-          UPLOAD_REEL=$(curl -s -X POST "https://buffer.com" \
+          # 1. Facebook Reel
+          UPLOAD_REEL=$(curl -s -X POST "$UP_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Tus-Resumable: 1.0.0" \
             -H "Content-Type: application/offset+octet-stream" \
@@ -51,24 +55,20 @@ jobs:
                 text: $text,
                 schedulingType: "automatic",
                 mode: "shareNow",
-                metadata: {
-                  facebook: {
-                    type: "reel"
-                  }
-                },
+                metadata: { facebook: { type: "reel" } },
                 assets: [ { video: { id: $asset } } ]
               }
             }
           }')
 
-          REEL_RES=$(curl -s -X POST "https://buffer.com" \
+          REEL_RES=$(curl -s -X POST "$API_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
             -d "$PAYLOAD_REEL")
           echo "REEL_RES: $REEL_RES"
 
-          # Upload 2 for Facebook Video Post
-          UPLOAD_POST=$(curl -s -X POST "https://buffer.com" \
+          # 2. Facebook Video Post
+          UPLOAD_POST=$(curl -s -X POST "$UP_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Tus-Resumable: 1.0.0" \
             -H "Content-Type: application/offset+octet-stream" \
@@ -85,17 +85,13 @@ jobs:
                 text: $text,
                 schedulingType: "automatic",
                 mode: "shareNow",
-                metadata: {
-                  facebook: {
-                    type: "post"
-                  }
-                },
+                metadata: { facebook: { type: "post" } },
                 assets: [ { video: { id: $asset } } ]
               }
             }
           }')
 
-          POST_RES=$(curl -s -X POST "https://buffer.com" \
+          POST_RES=$(curl -s -X POST "$API_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
             -d "$PAYLOAD_POST")
