@@ -9,14 +9,14 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu jq
+      - name: Install FFmpeg and Tamil Fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq
       - name: Generate Video
         env:
           HOOK_TEXT: ${{ github.event.client_payload.hook_text }}
           MOOD_COLOR: ${{ github.event.client_payload.mood_color }}
         run: python3 make_video.py
-      - name: Upload Video to Buffer & Publish Reel + Post
+      - name: Publish Reel (Video) & Text Post (Full Tamil News)
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           CAPTION: ${{ github.event.client_payload.full_post }}
@@ -35,7 +35,7 @@ jobs:
           FNAME_B64=$(printf '%s' "breaking_news.mp4" | base64 | tr -d '\n')
           ORG_B64=$(printf '%s' "$ORG_ID" | base64 | tr -d '\n')
 
-          # 1. Facebook Reel
+          # 1. Upload Video for Facebook Reel
           UPLOAD_REEL=$(curl -s -X POST "$UP_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Tus-Resumable: 1.0.0" \
@@ -47,6 +47,7 @@ jobs:
 
           QUERY='mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id } } ... on MutationError { message } } }'
 
+          # Publish 1: Facebook Reel (Video)
           PAYLOAD_REEL=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$REEL_ASSET_ID" '{
             query: $q,
             variables: {
@@ -61,23 +62,13 @@ jobs:
             }
           }')
 
-          REEL_RES=$(curl -s -X POST "$API_URL" \
+          curl -s -X POST "$API_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
-            -d "$PAYLOAD_REEL")
-          echo "REEL_RES: $REEL_RES"
+            -d "$PAYLOAD_REEL"
 
-          # 2. Facebook Video Post
-          UPLOAD_POST=$(curl -s -X POST "$UP_URL" \
-            -H "Authorization: Bearer $BUFFER_API_KEY" \
-            -H "Tus-Resumable: 1.0.0" \
-            -H "Content-Type: application/offset+octet-stream" \
-            -H "Upload-Length: $FILE_SIZE" \
-            -H "Upload-Metadata: filename $FNAME_B64,organizationId $ORG_B64" \
-            --data-binary @"$FILE")
-          POST_ASSET_ID=$(echo "$UPLOAD_POST" | jq -r '.id')
-
-          PAYLOAD_POST=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$POST_ASSET_ID" '{
+          # Publish 2: Facebook Full News Text Post (Text Only)
+          PAYLOAD_TEXT=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" '{
             query: $q,
             variables: {
               input: {
@@ -85,14 +76,12 @@ jobs:
                 text: $text,
                 schedulingType: "automatic",
                 mode: "shareNow",
-                metadata: { facebook: { type: "post" } },
-                assets: [ { video: { id: $asset } } ]
+                metadata: { facebook: { type: "post" } }
               }
             }
           }')
 
-          POST_RES=$(curl -s -X POST "$API_URL" \
+          curl -s -X POST "$API_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
-            -d "$PAYLOAD_POST")
-          echo "POST_RES: $POST_RES"
+            -d "$PAYLOAD_TEXT"
