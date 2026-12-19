@@ -34,11 +34,14 @@ for y in range(0, 1920, 4):
     b = int(38 + accent_rgb[2] * 0.28 * ratio)
     bg_draw.line([(0, y), (1080, y)], fill=(r, g, b), width=4)
 
-# Subtle Studio Tech Grid
 for gx in range(0, 1080, 90):
-    bg_draw.line([(gx, 0), (gx, 1920)], fill=(255, 255, 255, 15), width=1)
+    bg_draw.line([(gx, 0), (gx, 1920)], fill=(255, 255, 255), width=1)
 for gy in range(0, 1920, 90):
-    bg_draw.line([(0, gy), (1080, gy)], fill=(255, 255, 255, 15), width=1)
+    bg_draw.line([(0, gy), (1080, gy)], fill=(255, 255, 255), width=1)
+
+# Dim the grid lines by blending with dark background
+dark_overlay = Image.new("RGB", (1080, 1920), color="#070B19")
+bg_base = Image.blend(bg_base, dark_overlay, alpha=0.25)
 
 os.makedirs("frames", exist_ok=True)
 fps = 24
@@ -69,18 +72,19 @@ for f in range(total_frames):
 
     # Center Glassmorphic News Studio Plate
     card_y1, card_y2 = 340, 1520
-    # Outer Glowing Frame
     glow_alpha = int(120 + 135 * pulse)
     draw.rounded_rectangle([55, card_y1 - 10, 1025, card_y2 + 10], radius=38, outline=(*accent_rgb, glow_alpha), width=6)
-    # Dark Translucent Glass Panel
     draw.rounded_rectangle([70, card_y1, 1010, card_y2], radius=32, fill=(14, 18, 32, 225), outline=(255, 255, 255, 90), width=3)
 
     # Top Ribbon inside Glass Card ("BREAKING NEWS")
     draw.rounded_rectangle([240, 305, 840, 385], radius=14, fill=(215, 0, 30, 255), outline=(255, 215, 0, 255), width=3)
     draw.text((540, 345), "BREAKING NEWS", font=font_badge, fill="white", anchor="mm")
 
-    # Animated Light Sweep Bar across Card
-    draw.rectangle([max(75, sweep_x), 420, min(1005, sweep_x + 120), 426], fill=(255, 215, 0, 180))
+    # Fixed Safe Light Sweep Bar across Card
+    sx0 = max(75, sweep_x)
+    sx1 = min(1005, sweep_x + 120)
+    if sx1 > sx0:
+        draw.rectangle([sx0, 420, sx1, 426], fill=(255, 215, 0, 180))
 
     # 4-Stage Smooth Motion Graphics
     if t < 2.0:
@@ -124,7 +128,7 @@ subprocess.run([
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "video_only.mp4"
 ], check=True)
 
-# Real Rhythmic TV News Broadcast Music (Deep Bass Drum + Orchestral Synth Chord + Crisp Hi-Hat)
+# Real Rhythmic TV News Broadcast Music
 music_expr = (
     "aevalsrc="
     "0.35*sin(2*PI*65.41*t)*exp(-4*mod(t\\,0.5))+"
