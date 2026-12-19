@@ -15,13 +15,30 @@ def hex_to_rgb(h):
     h = h.lstrip("#")
     return tuple(int(h[i:i+2], 16) for i in (0, 2, 4))
 
-base_rgb = hex_to_rgb(mood_color)
+accent_rgb = hex_to_rgb(mood_color)
 
-font_brand = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 64)
-font_en_xl = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 88)
-font_badge = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
-font_ta_xl = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 60)
+font_brand = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 54)
+font_en_xl = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 84)
+font_en_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 58)
+font_badge = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 34)
+font_ta_xl = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 58)
 font_ta_sm = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 36)
+
+# Pre-render High-Tech Dark Studio Gradient Background with Grid Lines
+bg_base = Image.new("RGB", (1080, 1920), color="#070B19")
+bg_draw = ImageDraw.Draw(bg_base)
+for y in range(0, 1920, 4):
+    ratio = 1.0 - abs(y - 960) / 960.0
+    r = int(10 + accent_rgb[0] * 0.28 * ratio)
+    g = int(16 + accent_rgb[1] * 0.28 * ratio)
+    b = int(38 + accent_rgb[2] * 0.28 * ratio)
+    bg_draw.line([(0, y), (1080, y)], fill=(r, g, b), width=4)
+
+# Subtle Studio Tech Grid
+for gx in range(0, 1080, 90):
+    bg_draw.line([(gx, 0), (gx, 1920)], fill=(255, 255, 255, 15), width=1)
+for gy in range(0, 1920, 90):
+    bg_draw.line([(0, gy), (1080, gy)], fill=(255, 255, 255, 15), width=1)
 
 os.makedirs("frames", exist_ok=True)
 fps = 24
@@ -30,79 +47,97 @@ total_frames = fps * total_seconds
 
 for f in range(total_frames):
     t = f / fps
-    img = Image.new("RGB", (1080, 1920), color="#0B0C10")
-    draw = ImageDraw.Draw(img)
+    img = bg_base.copy()
+    draw = ImageDraw.Draw(img, "RGBA")
 
-    # Pulsing Glow & Box Movement Math (TV Channel Style)
-    pulse = 0.5 + 0.5 * math.sin(t * 6.0)
-    box_offset = int(18 * math.sin(t * 5.0))
-    glow_r = min(255, int(base_rgb[0] + (255 - base_rgb[0]) * 0.45 * pulse))
-    glow_g = min(255, int(base_rgb[1] + (255 - base_rgb[1]) * 0.45 * pulse))
-    glow_b = min(255, int(base_rgb[2] + (255 - base_rgb[2]) * 0.45 * pulse))
-    border_color = (glow_r, glow_g, glow_b)
+    pulse = 0.5 + 0.5 * math.sin(t * 7.0)
+    sweep_x = int((t * 450) % 1400) - 200
 
-    # Animated Outer Moving Frame (In & Out Motion)
-    m = 45 + box_offset
-    draw.rectangle([m, 280 + box_offset, 1080 - m, 1600 - box_offset], outline=border_color, width=6)
+    # Top Studio Header Bar with Gold Trim
+    draw.rectangle([0, 0, 1080, 190], fill=(15, 20, 35, 245))
+    draw.rectangle([0, 184, 1080, 192], fill=(255, 195, 0, 255))
     
-    # Inner Card
-    draw.rounded_rectangle([85, 320, 995, 1560], radius=30, fill=base_rgb, outline="white", width=5)
+    # Brand Pill Logo (NEWS PAPER 360)
+    draw.rounded_rectangle([60, 45, 620, 145], radius=16, fill=(200, 0, 25, 255))
+    draw.text((340, 95), "NEWS PAPER 360", font=font_brand, fill="white", anchor="mm")
 
-    # Animated Corner Accent Boxes (Bright/Dim Effect)
-    corner_col = (255, int(180 + 75 * pulse), int(50 + 150 * pulse))
-    draw.rectangle([60 - box_offset, 260, 160 - box_offset, 290], fill=corner_col)
-    draw.rectangle([920 + box_offset, 1590, 1020 + box_offset, 1620], fill=corner_col)
+    # LIVE Flashing Pill on Top Right
+    live_alpha = 255 if pulse > 0.4 else 140
+    draw.rounded_rectangle([820, 55, 1020, 135], radius=40, fill=(255, 255, 255, live_alpha))
+    draw.ellipse([845, 80, 875, 110], fill=(220, 0, 0, 255))
+    draw.text((940, 95), "LIVE", font=font_badge, fill=(200, 0, 25, 255), anchor="mm")
 
-    # Top Brand Header (NEWS PAPER 360)
-    draw.rectangle([0, 0, 1080, 220], fill="#B80000")
-    draw.text((540, 110), "NEWS PAPER 360", font=font_brand, fill="white", anchor="mm")
+    # Center Glassmorphic News Studio Plate
+    card_y1, card_y2 = 340, 1520
+    # Outer Glowing Frame
+    glow_alpha = int(120 + 135 * pulse)
+    draw.rounded_rectangle([55, card_y1 - 10, 1025, card_y2 + 10], radius=38, outline=(*accent_rgb, glow_alpha), width=6)
+    # Dark Translucent Glass Panel
+    draw.rounded_rectangle([70, card_y1, 1010, card_y2], radius=32, fill=(14, 18, 32, 225), outline=(255, 255, 255, 90), width=3)
 
-    # LIVE Flashing Badge
-    badge_bg = "#FFFFFF" if pulse > 0.35 else "#FFD166"
-    draw.rounded_rectangle([400, 365, 680, 430], radius=12, fill=badge_bg)
-    draw.text((540, 397), "LIVE UPDATE", font=font_badge, fill="#B80000", anchor="mm")
+    # Top Ribbon inside Glass Card ("BREAKING NEWS")
+    draw.rounded_rectangle([240, 305, 840, 385], radius=14, fill=(215, 0, 30, 255), outline=(255, 215, 0, 255), width=3)
+    draw.text((540, 345), "BREAKING NEWS", font=font_badge, fill="white", anchor="mm")
 
-    # 4-Stage Slide Transitions
+    # Animated Light Sweep Bar across Card
+    draw.rectangle([max(75, sweep_x), 420, min(1005, sweep_x + 120), 426], fill=(255, 215, 0, 180))
+
+    # 4-Stage Smooth Motion Graphics
     if t < 2.0:
-        prog = min(1.0, t / 0.4)
-        x_pos = int(1600 - 1060 * (1 - (1 - prog) ** 3))
-        draw.text((x_pos, 960), "NEWS UPDATE", font=font_en_xl, fill="white", anchor="mm")
+        prog = min(1.0, t / 0.35)
+        ease = 1 - (1 - prog) ** 3
+        x_pos = int(1500 - 960 * ease)
+        draw.text((x_pos, 900), "NEWS", font=font_en_xl, fill=(255, 215, 0, 255), anchor="mm")
+        draw.text((1080 - x_pos, 1010), "UPDATE", font=font_en_xl, fill="white", anchor="mm")
     elif t < 5.0:
         local_t = t - 2.0
-        prog = min(1.0, local_t / 0.4)
-        x_pos = int(-500 + 1040 * (1 - (1 - prog) ** 3))
+        prog = min(1.0, local_t / 0.35)
+        ease = 1 - (1 - prog) ** 3
+        x_pos = int(-450 + 990 * ease)
         wrapped1 = "\n".join(textwrap.wrap(line1_text, width=14))
-        draw.multiline_text((x_pos, 960), wrapped1, font=font_ta_xl, fill="white", anchor="mm", align="center", spacing=26)
+        draw.multiline_text((x_pos, 940), wrapped1, font=font_ta_xl, fill="white", anchor="mm", align="center", spacing=28)
     elif t < 8.0:
         local_t = t - 5.0
-        prog = min(1.0, local_t / 0.4)
-        x_pos = int(1600 - 1060 * (1 - (1 - prog) ** 3))
+        prog = min(1.0, local_t / 0.35)
+        ease = 1 - (1 - prog) ** 3
+        x_pos = int(1500 - 960 * ease)
         wrapped2 = "\n".join(textwrap.wrap(line2_text, width=14))
-        draw.multiline_text((x_pos, 960), wrapped2, font=font_ta_xl, fill="white", anchor="mm", align="center", spacing=26)
+        draw.multiline_text((x_pos, 940), wrapped2, font=font_ta_xl, fill=(255, 240, 200, 255), anchor="mm", align="center", spacing=28)
     else:
         local_t = t - 8.0
-        prog = min(1.0, local_t / 0.4)
-        y_pos = int(1400 - 440 * (1 - (1 - prog) ** 3))
-        draw.text((540, y_pos - 60), "BREAKING NEWS", font=font_en_xl, fill="#FFD166", anchor="mm")
-        draw.text((540, y_pos + 60), "NEWS PAPER 360", font=font_brand, fill="white", anchor="mm")
+        prog = min(1.0, local_t / 0.35)
+        ease = 1 - (1 - prog) ** 3
+        y_pos = int(1350 - 410 * ease)
+        draw.text((540, y_pos - 55), "NEWS PAPER 360", font=font_en_lg, fill=(255, 215, 0, 255), anchor="mm")
+        draw.text((540, y_pos + 45), "முழு விவரம் கீழே...", font=font_ta_sm, fill="white", anchor="mm")
 
-    # Bottom Ticker Footer
-    draw.rectangle([0, 1680, 1080, 1920], fill="#16181D")
-    draw.text((540, 1800), "முழு செய்தி கீழே உள்ள பதிவில்...", font=font_ta_sm, fill="#FFD166", anchor="mm")
+    # Bottom Scrolling TV News Ticker
+    draw.rectangle([0, 1680, 1080, 1920], fill=(180, 0, 20, 255))
+    draw.rectangle([0, 1680, 1080, 1688], fill=(255, 215, 0, 255))
+    ticker_x = int(1100 - ((t * 220) % 2200))
+    draw.text((ticker_x, 1765), "BREAKING NEWS  •  NEWS PAPER 360  •  உடனுக்குடன் உலகச் செய்திகள்  •  முழு செய்தி கீழே உள்ள பதிவில்...", font=font_ta_sm, fill="white", anchor="lm")
 
-    img.save(f"frames/frame_{f:04d}.png")
+    img.convert("RGB").save(f"frames/frame_{f:04d}.png")
 
 subprocess.run([
     "ffmpeg", "-y", "-framerate", str(fps), "-i", "frames/frame_%04d.png",
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "video_only.mp4"
 ], check=True)
 
-audio_expr = "aevalsrc=0.25*sin(2*PI*523.25*t)*lt(mod(t\\,0.5)\\,0.12)+0.20*sin(2*PI*659.25*t)*between(mod(t\\,0.5)\\,0.12\\,0.24)+0.15*sin(2*PI*130.81*t):s=44100:d=10"
+# Real Rhythmic TV News Broadcast Music (Deep Bass Drum + Orchestral Synth Chord + Crisp Hi-Hat)
+music_expr = (
+    "aevalsrc="
+    "0.35*sin(2*PI*65.41*t)*exp(-4*mod(t\\,0.5))+"
+    "0.22*sin(2*PI*130.81*t)*exp(-3*mod(t+0.25\\,0.5))+"
+    "0.14*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t))+"
+    "0.08*sin(2*PI*523.25*t)*lt(mod(t\\,0.25)\\,0.06)"
+    ":s=44100:d=10"
+)
 
 subprocess.run([
     "ffmpeg", "-y",
     "-i", "video_only.mp4",
-    "-f", "lavfi", "-i", audio_expr,
-    "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-shortest",
+    "-f", "lavfi", "-i", music_expr,
+    "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest",
     "output.mp4"
 ], check=True)
