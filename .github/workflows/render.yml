@@ -16,11 +16,12 @@ jobs:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
           CLEAN_JSON=$(echo "$RAW_JSON" | sed 's/```json//g; s/```//g')
-          export HOOK_TEXT=$(echo "$CLEAN_JSON" | jq -r '.hook_text // "முக்கிய செய்தி"')
+          export HOOK_LINE1=$(echo "$CLEAN_JSON" | jq -r '.hook_line1 // .hook_text // "முக்கிய செய்தி"')
+          export HOOK_LINE2=$(echo "$CLEAN_JSON" | jq -r '.hook_line2 // "முழு விவரம் கீழே"')
           export MOOD_COLOR=$(echo "$CLEAN_JSON" | jq -r '.mood_color // "#D90429"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
           python3 make_video.py
-      - name: Publish Reel (Video) & Text Post (Full Tamil News)
+      - name: Publish Reel with Full Tamil News
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
@@ -39,7 +40,6 @@ jobs:
           FNAME_B64=$(printf '%s' "breaking_news.mp4" | base64 | tr -d '\n')
           ORG_B64=$(printf '%s' "$ORG_ID" | base64 | tr -d '\n')
 
-          # 1. Upload Video for Facebook Reel
           UPLOAD_REEL=$(curl -s -X POST "$UP_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Tus-Resumable: 1.0.0" \
@@ -51,7 +51,6 @@ jobs:
 
           QUERY='mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id } } ... on MutationError { message } } }'
 
-          # Publish 1: Facebook Reel (Video)
           PAYLOAD_REEL=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$REEL_ASSET_ID" '{
             query: $q,
             variables: {
@@ -66,26 +65,8 @@ jobs:
             }
           }')
 
-          curl -s -X POST "$API_URL" \
+          REEL_RES=$(curl -s -X POST "$API_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
-            -d "$PAYLOAD_REEL"
-
-          # Publish 2: Facebook Full News Text Post (Text Only)
-          PAYLOAD_TEXT=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" '{
-            query: $q,
-            variables: {
-              input: {
-                channelId: "6b226b5cb77058c040e3e4b8",
-                text: $text,
-                schedulingType: "automatic",
-                mode: "shareNow",
-                metadata: { facebook: { type: "post" } }
-              }
-            }
-          }')
-
-          curl -s -X POST "$API_URL" \
-            -H "Authorization: Bearer $BUFFER_API_KEY" \
-            -H "Content-Type: application/json" \
-            -d "$PAYLOAD_TEXT"
+            -d "$PAYLOAD_REEL")
+          echo "REEL_RES: $REEL_RES"
