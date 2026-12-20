@@ -9,17 +9,38 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Install FFmpeg and Tamil Fonts
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq
-      - name: Parse JSON & Generate Video
+      - name: Install FFmpeg, Tamil Fonts & Free Tamil AI Voice
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
+          pip install edge-tts
+      - name: Parse JSON, Fetch HD News Photo & Generate Video
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
+          ARTICLE_URL: ${{ github.event.client_payload.article_url }}
         run: |
           CLEAN_JSON=$(echo "$RAW_JSON" | sed 's/```json//g; s/```//g')
           export HOOK_LINE1=$(echo "$CLEAN_JSON" | jq -r '.hook_line1 // .hook_text // "முக்கிய செய்தி"')
           export HOOK_LINE2=$(echo "$CLEAN_JSON" | jq -r '.hook_line2 // "முழு விவரம் கீழே"')
           export MOOD_COLOR=$(echo "$CLEAN_JSON" | jq -r '.mood_color // "#D90429"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
+
+          python3 -c '
+          import os, re, urllib.request
+          url = os.environ.get("ARTICLE_URL", "").strip()
+          if url.startswith("http"):
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                  html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="ignore")
+                  m = re.search(r"property=[\"'\'']og:image[\"'\''][^>]+content=[\"'\'']([^\"'\'']+)[\"'\'']", html)
+                  if not m:
+                      m = re.search(r"content=[\"'\'']([^\"'\'']+)[\"'\''][^>]+property=[\"'\'']og:image[\"'\'']", html)
+                  if m:
+                      img_url = m.group(1).replace("&amp;", "&")
+                      urllib.request.urlretrieve(img_url, "news_photo.jpg")
+              except Exception as e:
+                  print("Image fetch skipped:", e)
+          '
+
           python3 make_video.py
       - name: Publish Reel with Full Tamil News
         env:
