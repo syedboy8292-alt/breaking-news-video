@@ -46,7 +46,6 @@ def get_live_rates():
 
 rates_ticker_text = get_live_rates()
 
-# Generate 3 separate Tamil AI Voice segments so Text & Voice match 100% in sync!
 voice_texts = [f"{main_headline}. {p1_text}", p2_text, p3_text]
 seg_durations = [4.0, 4.0, 4.0]
 voice_files = ["v1.mp3", "v2.mp3", "v3.mp3"]
@@ -211,7 +210,6 @@ for f in range(total_frames):
     y_para_top = y_head_top + head_h + 26
     draw_colored_paragraph(draw, para_cx, y_para_top, active_para, para_accent)
 
-    # Bottom White Ticker Bar back at 1000-1080px as you liked
     bar_y = 1000
     draw.rectangle([20, bar_y, 1060, 1080], fill=(255, 255, 255, 255))
     draw.line([(20, bar_y), (1060, bar_y)], fill=(230, 0, 35, 255), width=4)
@@ -221,4 +219,6 @@ for f in range(total_frames):
     tx = int(1050 - ((t * 210) % 2250))
     t_draw.text((tx, 40), rates_ticker_text, font=font_rates, fill=(215, 0, 30, 255), anchor="lm")
     img.paste(ticker_img, (20, bar_y), ticker_img)
+
+    img.convert("RGB").save(f"frames/frame_{f:04d}.png")
 
