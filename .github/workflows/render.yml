@@ -13,7 +13,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
           pip install edge-tts
-      - name: Parse JSON, Generate 3 Photos & Build 1080x1080 Video
+      - name: Parse JSON, Fetch Free Photos & Build 1080x1080 Video
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
@@ -22,30 +22,36 @@ jobs:
           export PARA_PART1=$(echo "$CLEAN_JSON" | jq -r '.para_part1 // .part1_text // "முக்கியச் செய்தி வெளியாகியுள்ளது."')
           export PARA_PART2=$(echo "$CLEAN_JSON" | jq -r '.para_part2 // .part2_text // "இது குறித்து அதிகாரப்பூர்வ தகவல் வெளியிடப்பட்டுள்ளது."')
           export PARA_PART3=$(echo "$CLEAN_JSON" | jq -r '.para_part3 // .part3_text // "மேலும் முழு விவரங்கள் கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."')
-          export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "breaking news studio photography"')
-          export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "global news press conference photography"')
-          export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "modern city news broadcast photography"')
+          export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "news broadcast"')
+          export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "world news"')
+          export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "press conference"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
 
           python3 -c '
-          import os, urllib.parse, urllib.request
-          prompts = [
-              (os.environ.get("IMG1_PROMPT", "news"), "photo1.jpg", 101),
-              (os.environ.get("IMG2_PROMPT", "news"), "photo2.jpg", 202),
-              (os.environ.get("IMG3_PROMPT", "news"), "photo3.jpg", 303),
+          import os, json, urllib.parse, urllib.request
+          queries = [
+              (os.environ.get("IMG1_PROMPT", "news"), "photo1.jpg"),
+              (os.environ.get("IMG2_PROMPT", "world news"), "photo2.jpg"),
+              (os.environ.get("IMG3_PROMPT", "press conference"), "photo3.jpg"),
           ]
-          host = "image.pollinations.ai"
-          for prompt, fname, seed in prompts:
-              encoded = urllib.parse.quote(prompt.strip() + ", photorealistic news photography, no text")
-              ai_url = f"https://{host}/prompt/{encoded}?width=1024&height=640&seed={seed}&nologo=true"
+          headers = {"User-Agent": "NewsPaper360Bot/1.0 (contact@newspaper360.com)"}
+          for q, fname in queries:
+              words = " ".join(q.split()[:4])
+              api = "https://wikimedia.org" + urllib.parse.quote(words) + "&gsrnamespace=6&gsrlimit=5&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
               try:
-                  req = urllib.request.Request(ai_url, headers={"User-Agent": "Mozilla/5.0"})
-                  with urllib.request.urlopen(req, timeout=35) as resp, open(fname, "wb") as f:
-                      data = resp.read()
-                      if len(data) > 2000:
-                          f.write(data)
+                  req = urllib.request.Request(api, headers=headers)
+                  data = json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
+                  pages = data.get("query", {}).get("pages", {})
+                  for pid in pages:
+                      info = pages[pid].get("imageinfo", [{}])[0]
+                      img_url = info.get("thumburl") or info.get("url", "")
+                      if img_url.lower().endswith((".jpg", ".jpeg", ".png")):
+                          ireq = urllib.request.Request(img_url, headers=headers)
+                          with urllib.request.urlopen(ireq, timeout=20) as resp, open(fname, "wb") as f:
+                              f.write(resp.read())
+                          break
               except Exception as e:
-                  print(f"Photo fetch note for {fname}:", e)
+                  print("Photo note:", e)
           '
 
           python3 make_video.py
