@@ -221,4 +221,6 @@ for f in range(total_frames):
     img.paste(ticker_img, (20, bar_y), ticker_img)
 
     img.convert("RGB").save(f"frames/frame_{f:04d}.png")
+    os.system(f"ffmpeg -y -framerate {fps} -i frames/frame_%04d.png -c:v libx264 -pix_fmt yuv420p video_only.mp4 && ffmpeg -y -i video_only.mp4 {'-i voice.mp3' if has_all_voices else ''} -f lavfi -i 'aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d={duration}' {'-filter_complex \"[1:a]volume=1.6[v];[2:a]volume=0.30[m];[v][m]amix=inputs=2:duration=longest[aout]\" -map 0:v -map \"[aout]\"' if has_all_voices else ''} -c:v copy -c:a aac -b:a 192k -t {duration} output.mp4")
+
 
