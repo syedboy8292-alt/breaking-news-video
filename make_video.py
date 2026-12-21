@@ -4,7 +4,7 @@ import math
 import subprocess
 import textwrap
 import urllib.request
-from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
+from PIL import Image, ImageDraw, ImageFont
 
 p1_text = os.environ.get("PART1_TEXT", "").strip() or "முக்கிய செய்தி"
 p2_text = os.environ.get("PART2_TEXT", "").strip() or "விரிவான தகவல் வெளியானது"
@@ -43,7 +43,7 @@ def get_live_rates():
             diesel = f"Rs.{m.group(1)}/L"
     except Exception:
         pass
-    return f"GOLD (22K): {gold}   |   SILVER: {silver}   |   PETROL: {petrol}   |   DIESEL: {diesel}"
+    return f"GOLD: {gold}   |   SILVER: {silver}   |   PETROL: {petrol}   |   DIESEL: {diesel}"
 
 rates_ticker_text = get_live_rates()
 
@@ -62,52 +62,53 @@ duration = 12.0
 fps = 24
 total_frames = int(fps * duration)
 
+# 1080x1080 Square Photo Loader
+CARD_W, CARD_H = 1040, 560
+
 def load_card_photo(fname):
     if os.path.exists(fname) and os.path.getsize(fname) > 1000:
         try:
             raw = Image.open(fname).convert("RGB")
-            card_w, card_h = 1000, 620
             aspect = raw.width / raw.height
-            if aspect > card_w / card_h:
-                nh, nw = card_h, int(card_h * aspect)
+            if aspect > CARD_W / CARD_H:
+                nh, nw = CARD_H, int(CARD_H * aspect)
             else:
-                nw, nh = card_w, int(card_w / aspect)
+                nw, nh = CARD_W, int(CARD_W / aspect)
             res = raw.resize((nw, nh), Image.Resampling.LANCZOS)
-            l, t = (nw - card_w) // 2, (nh - card_h) // 2
-            card = res.crop((l, t, l + card_w, t + card_h))
-            bg = ImageEnhance.Brightness(raw.resize((1080, 1920)).filter(ImageFilter.GaussianBlur(25))).enhance(0.4)
-            return card, bg
+            l, t = (nw - CARD_W) // 2, (nh - CARD_H) // 2
+            return res.crop((l, t, l + CARD_W, t + CARD_H))
         except Exception:
             pass
-    return None, None
+    return None
 
-cards = []
-bgs = []
-for fn in ["photo1.jpg", "photo2.jpg", "photo3.jpg"]:
-    c, b = load_card_photo(fn)
-    cards.append(c)
-    bgs.append(b)
-
+cards = [load_card_photo(fn) for fn in ["photo1.jpg", "photo2.jpg", "photo3.jpg"]]
 valid_c = next((c for c in cards if c is not None), None)
-valid_b = next((b for b in bgs if b is not None), Image.new("RGB", (1080, 1920), color="#001F54"))
 cards = [c if c is not None else valid_c for c in cards]
-bgs = [b if b is not None else valid_b for b in bgs]
 
-font_en_news = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 36)
-font_en_upd = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 34)
-font_logo_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
-font_logo_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
-font_logo_xs = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 20)
-font_rates = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
+font_en_news = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
+font_en_upd = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
+font_logo_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 34)
+font_logo_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 24)
+font_logo_xs = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 16)
+font_rates = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
 
-font_ta_main = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 50)
-font_ta_sub = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 36)
+font_ta_yellow = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 40)
+font_ta_white = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 36)
 
-blue_plate = Image.new("RGB", (1000, 740), color="#002B80")
-bp_draw = ImageDraw.Draw(blue_plate)
-for y in range(740):
-    ratio = y / 740.0
-    bp_draw.line([(0, y), (1000, y)], fill=(int(10 * (1 - ratio)), int(43 + 35 * (1 - ratio)), int(128 + 75 * (1 - ratio))))
+# Smooth Blue Gradient Overlay matching user's 1080x1080 Canva template
+GRAD_H = 540
+blue_grad = Image.new("RGBA", (1040, GRAD_H), (0, 0, 0, 0))
+g_draw = ImageDraw.Draw(blue_grad)
+for y in range(GRAD_H):
+    if y < 160:
+        alpha = int(255 * ((y / 160.0) ** 1.4))
+    else:
+        alpha = 255
+    ratio = min(1.0, y / float(GRAD_H))
+    r = int(0 + 5 * (1 - ratio))
+    g = int(42 + 25 * (1 - ratio))
+    b = int(125 + 65 * (1 - ratio))
+    g_draw.line([(0, y), (1040, y)], fill=(r, g, b, alpha))
 
 os.makedirs("frames", exist_ok=True)
 
@@ -118,86 +119,79 @@ for f in range(total_frames):
     if t < 4.0:
         scene = 0
         local_t = t
-        active_text = p1_text
-        title_color = (255, 238, 0, 255)
-        tag_text = "முக்கியச் செய்தி  |  1 / 3"
-        tag_color = (0, 230, 255, 255)
+        top_yellow = p1_text
+        sub_white = p2_text
         zoom = 1.0 + 0.12 * (local_t / 4.0)
     elif t < 8.0:
         scene = 1
         local_t = t - 4.0
-        active_text = p2_text
-        title_color = (255, 255, 255, 255)
-        tag_text = "முக்கிய விவரம்  |  2 / 3"
-        tag_color = (255, 190, 40, 255)
+        top_yellow = p2_text
+        sub_white = p3_text
         zoom = 1.12 - 0.12 * (local_t / 4.0)
     else:
         scene = 2
         local_t = t - 8.0
-        active_text = p3_text
-        title_color = (120, 255, 160, 255)
-        tag_text = "இறுதித் தகவல்  |  3 / 3"
-        tag_color = (255, 238, 0, 255)
+        top_yellow = p1_text
+        sub_white = p3_text
         zoom = 1.0 + 0.12 * (local_t / 4.0)
 
-    img = bgs[scene].copy()
+    # Full 1080x1080 White Frame Base
+    img = Image.new("RGB", (1080, 1080), color=(255, 255, 255))
     draw = ImageDraw.Draw(img, "RGBA")
 
-    top_y = 150
-    draw.rectangle([40, top_y, 1040, top_y + 1620], fill=(255, 255, 255, 255))
+    # 1. TOP WHITE HEADER (0 to 110px)
+    draw.rectangle([30, 14, 165, 54], fill=(230, 0, 35, 255))
+    draw.text((97, 34), "NEWS", font=font_en_news, fill="white", anchor="mm")
+    draw.text((97, 76), "UPDATE", font=font_en_upd, fill=(100, 110, 125, 255), anchor="lm")
+    arrow_x = 240 + int(7 * pulse)
+    draw.polygon([(arrow_x, 60), (arrow_x + 22, 76), (arrow_x, 92), (arrow_x + 9, 76)], fill=(230, 0, 35, 255))
 
-    draw.rectangle([65, top_y + 22, 225, top_y + 72], fill=(230, 0, 35, 255))
-    draw.text((145, top_y + 47), "NEWS", font=font_en_news, fill="white", anchor="mm")
-    draw.text((145, top_y + 98), "UPDATE", font=font_en_upd, fill=(100, 110, 125, 255), anchor="lm")
-    arrow_x = 325 + int(8 * pulse)
-    draw.polygon([(arrow_x, top_y + 78), (arrow_x + 28, top_y + 98), (arrow_x, top_y + 118), (arrow_x + 12, top_y + 98)], fill=(230, 0, 35, 255))
+    # Top Right "NEWS PAPER 360" Logo
+    draw.rounded_rectangle([740, 14, 1050, 94], radius=10, fill=(20, 20, 25, 255))
+    draw.rectangle([975, 14, 1050, 94], fill=(230, 0, 35, 255))
+    draw.text((857, 38), "NEWS PAPER", font=font_logo_sm, fill="white", anchor="mm")
+    draw.text((857, 68), "TAMIL LIVE", font=font_logo_xs, fill=(255, 215, 0, 255), anchor="mm")
+    draw.text((1012, 54), "360", font=font_logo_lg, fill="white", anchor="mm")
 
-    draw.rounded_rectangle([685, top_y + 24, 1015, top_y + 116], radius=12, fill=(20, 20, 25, 255))
-    draw.rectangle([935, top_y + 24, 1015, top_y + 116], fill=(230, 0, 35, 255))
-    draw.text((810, top_y + 52), "NEWS PAPER", font=font_logo_sm, fill="white", anchor="mm")
-    draw.text((810, top_y + 88), "TAMIL LIVE", font=font_logo_xs, fill=(255, 215, 0, 255), anchor="mm")
-    draw.text((975, top_y + 70), "360", font=font_logo_lg, fill="white", anchor="mm")
-
-    photo_y = top_y + 140
+    # 2. CENTER PHOTO FRAME BOX (110 to 670px - Zoom In/Out across 3 AI Photos)
+    photo_y = 110
     if cards[scene]:
-        zw, zh = int(1000 * zoom), int(620 * zoom)
+        zw, zh = int(CARD_W * zoom), int(CARD_H * zoom)
         z_img = cards[scene].resize((zw, zh), Image.Resampling.LANCZOS)
-        zx = (zw - 1000) // 2
-        zy = (zh - 620) // 2
-        img.paste(z_img.crop((zx, zy, zx + 1000, zy + 620)), (40, photo_y))
+        zx = (zw - CARD_W) // 2
+        zy = (zh - CARD_H) // 2
+        img.paste(z_img.crop((zx, zy, zx + CARD_W, zy + CARD_H)), (20, photo_y))
     else:
-        draw.rectangle([40, photo_y, 1040, photo_y + 620], fill=(20, 45, 95, 255))
+        draw.rectangle([20, photo_y, 1060, photo_y + CARD_H], fill=(15, 40, 90, 255))
 
-    blue_y = photo_y + 620
-    img.paste(blue_plate, (40, blue_y))
+    # 3. SMOOTH ROYAL BLUE GRADIENT FADE OVER LOWER PHOTO & TEXT AREA (460 to 1000px)
+    grad_y = 460
+    img.paste(blue_grad, (20, grad_y), blue_grad)
     draw = ImageDraw.Draw(img, "RGBA")
 
+    # Smooth Slide Animation for Yellow & White Headlines
     prog = min(1.0, local_t / 0.35)
     ease = 1 - (1 - prog) ** 3
-    if scene % 2 == 0:
-        text_x = int(-420 + 960 * ease)
-    else:
-        text_x = int(1500 - 960 * ease)
+    text_x = int(-360 + 900 * ease) if scene % 2 == 0 else int(1440 - 900 * ease)
 
-    draw.rounded_rectangle([310, blue_y + 45, 770, blue_y + 105], radius=25, fill=(0, 20, 60, 220), outline=tag_color, width=3)
-    draw.text((540, blue_y + 75), tag_text, font=font_ta_sub, fill=tag_color, anchor="mm")
+    # Yellow Headline (Matching User's Canva Yellow Text)
+    w_yellow = "\n".join(textwrap.wrap(top_yellow, width=22))
+    draw.multiline_text((text_x, grad_y + 205), w_yellow, font=font_ta_yellow, fill=(255, 238, 0, 255), anchor="mm", align="center", spacing=16)
 
-    wrapped = "\n".join(textwrap.wrap(active_text, width=18))
-    draw.multiline_text((text_x, blue_y + 390), wrapped, font=font_ta_main, fill=title_color, anchor="mm", align="center", spacing=28)
+    # White Sub-Headline (Matching User's Canva White Text)
+    w_white = "\n".join(textwrap.wrap(sub_white, width=24))
+    draw.multiline_text((540, grad_y + 395), w_white, font=font_ta_white, fill=(255, 255, 255, 255), anchor="mm", align="center", spacing=16)
 
-    bar_prog_w = int(920 * (t / duration))
-    draw.rectangle([80, blue_y + 685, 1000, blue_y + 695], fill=(255, 255, 255, 60))
-    draw.rectangle([80, blue_y + 685, 80 + bar_prog_w, blue_y + 695], fill=(255, 215, 0, 255))
+    # 4. BOTTOM WHITE TICKER BAR WITH RED LIVE RATES (1000 to 1080px)
+    bar_y = 1000
+    draw.rectangle([20, bar_y, 1060, 1080], fill=(255, 255, 255, 255))
+    draw.line([(20, bar_y), (1060, bar_y)], fill=(230, 0, 35, 255), width=4)
 
-    bar_y = blue_y + 740
-    draw.rectangle([40, bar_y, 1040, bar_y + 120], fill=(255, 255, 255, 255))
-    draw.line([(40, bar_y), (1040, bar_y)], fill=(230, 0, 35, 255), width=4)
-
-    ticker_img = Image.new("RGBA", (1000, 120), (255, 255, 255, 0))
+    ticker_img = Image.new("RGBA", (1040, 80), (255, 255, 255, 0))
     t_draw = ImageDraw.Draw(ticker_img)
-    tx = int(1020 - ((t * 210) % 2450))
-    t_draw.text((tx, 60), rates_ticker_text, font=font_rates, fill=(215, 0, 30, 255), anchor="lm")
-    img.paste(ticker_img, (40, bar_y), ticker_img)
+    tx = int(1050 - ((t * 210) % 2250))
+    t_draw.text((tx, 40), rates_ticker_text, font=font_rates, fill=(215, 0, 30, 255), anchor="lm")
+    img.paste(ticker_img, (20, bar_y), ticker_img)
 
     img.convert("RGB").save(f"frames/frame_{f:04d}.png")
 
@@ -232,3 +226,4 @@ else:
         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", str(duration),
         "output.mp4"
     ], check=True)
+
