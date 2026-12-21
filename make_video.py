@@ -62,7 +62,6 @@ duration = 12.0
 fps = 24
 total_frames = int(fps * duration)
 
-# 1080x1080 Square Photo Loader
 CARD_W, CARD_H = 1040, 560
 
 def load_card_photo(fname):
@@ -92,16 +91,16 @@ font_logo_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-B
 font_logo_xs = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 16)
 font_rates = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
 
-font_ta_yellow = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 40)
-font_ta_white = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 36)
+font_ta_yellow = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 36)
+font_ta_white = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 32)
 
 # Smooth Blue Gradient Overlay matching user's 1080x1080 Canva template
 GRAD_H = 540
 blue_grad = Image.new("RGBA", (1040, GRAD_H), (0, 0, 0, 0))
 g_draw = ImageDraw.Draw(blue_grad)
 for y in range(GRAD_H):
-    if y < 160:
-        alpha = int(255 * ((y / 160.0) ** 1.4))
+    if y < 150:
+        alpha = int(255 * ((y / 150.0) ** 1.4))
     else:
         alpha = 255
     ratio = min(1.0, y / float(GRAD_H))
@@ -135,7 +134,6 @@ for f in range(total_frames):
         sub_white = p3_text
         zoom = 1.0 + 0.12 * (local_t / 4.0)
 
-    # Full 1080x1080 White Frame Base
     img = Image.new("RGB", (1080, 1080), color=(255, 255, 255))
     draw = ImageDraw.Draw(img, "RGBA")
 
@@ -146,14 +144,13 @@ for f in range(total_frames):
     arrow_x = 240 + int(7 * pulse)
     draw.polygon([(arrow_x, 60), (arrow_x + 22, 76), (arrow_x, 92), (arrow_x + 9, 76)], fill=(230, 0, 35, 255))
 
-    # Top Right "NEWS PAPER 360" Logo
     draw.rounded_rectangle([740, 14, 1050, 94], radius=10, fill=(20, 20, 25, 255))
     draw.rectangle([975, 14, 1050, 94], fill=(230, 0, 35, 255))
     draw.text((857, 38), "NEWS PAPER", font=font_logo_sm, fill="white", anchor="mm")
     draw.text((857, 68), "TAMIL LIVE", font=font_logo_xs, fill=(255, 215, 0, 255), anchor="mm")
     draw.text((1012, 54), "360", font=font_logo_lg, fill="white", anchor="mm")
 
-    # 2. CENTER PHOTO FRAME BOX (110 to 670px - Zoom In/Out across 3 AI Photos)
+    # 2. CENTER PHOTO FRAME BOX (110 to 670px)
     photo_y = 110
     if cards[scene]:
         zw, zh = int(CARD_W * zoom), int(CARD_H * zoom)
@@ -164,23 +161,29 @@ for f in range(total_frames):
     else:
         draw.rectangle([20, photo_y, 1060, photo_y + CARD_H], fill=(15, 40, 90, 255))
 
-    # 3. SMOOTH ROYAL BLUE GRADIENT FADE OVER LOWER PHOTO & TEXT AREA (460 to 1000px)
+    # 3. SMOOTH ROYAL BLUE GRADIENT FADE (460 to 1000px)
     grad_y = 460
     img.paste(blue_grad, (20, grad_y), blue_grad)
     draw = ImageDraw.Draw(img, "RGBA")
 
-    # Smooth Slide Animation for Yellow & White Headlines
     prog = min(1.0, local_t / 0.35)
     ease = 1 - (1 - prog) ** 3
     text_x = int(-360 + 900 * ease) if scene % 2 == 0 else int(1440 - 900 * ease)
 
-    # Yellow Headline (Matching User's Canva Yellow Text)
-    w_yellow = "\n".join(textwrap.wrap(top_yellow, width=22))
-    draw.multiline_text((text_x, grad_y + 205), w_yellow, font=font_ta_yellow, fill=(255, 238, 0, 255), anchor="mm", align="center", spacing=16)
+    # Dynamic Spacing Calculation so Yellow and White text NEVER overlap!
+    w_yellow = "\n".join(textwrap.wrap(top_yellow, width=26))
+    w_white = "\n".join(textwrap.wrap(sub_white, width=28))
 
-    # White Sub-Headline (Matching User's Canva White Text)
-    w_white = "\n".join(textwrap.wrap(sub_white, width=24))
-    draw.multiline_text((540, grad_y + 395), w_white, font=font_ta_white, fill=(255, 255, 255, 255), anchor="mm", align="center", spacing=16)
+    y_yellow_top = grad_y + 135
+    bbox_y = draw.multiline_textbbox((text_x, y_yellow_top), w_yellow, font=font_ta_yellow, align="center", spacing=12)
+    yellow_h = bbox_y[3] - bbox_y[1]
+
+    # Draw Yellow Headline (Top Anchor 'ma' so it grows downward cleanly)
+    draw.multiline_text((text_x, y_yellow_top), w_yellow, font=font_ta_yellow, fill=(255, 238, 0, 255), anchor="ma", align="center", spacing=12)
+
+    # Draw White Sub-Headline exactly 28px below Yellow Headline
+    y_white_top = y_yellow_top + yellow_h + 28
+    draw.multiline_text((540, y_white_top), w_white, font=font_ta_white, fill=(255, 255, 255, 255), anchor="ma", align="center", spacing=12)
 
     # 4. BOTTOM WHITE TICKER BAR WITH RED LIVE RATES (1000 to 1080px)
     bar_y = 1000
@@ -226,4 +229,3 @@ else:
         "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", str(duration),
         "output.mp4"
     ], check=True)
-
