@@ -18,12 +18,13 @@ jobs:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
           CLEAN_JSON=$(echo "$RAW_JSON" | sed 's/```json//g; s/```//g')
-          export PART1_TEXT=$(echo "$CLEAN_JSON" | jq -r '.part1_text // .hook_line1 // "முக்கிய செய்தி"')
-          export PART2_TEXT=$(echo "$CLEAN_JSON" | jq -r '.part2_text // .hook_line2 // "விரிவான தகவல்"')
-          export PART3_TEXT=$(echo "$CLEAN_JSON" | jq -r '.part3_text // "முழு விவரம் கீழே"')
-          export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // .image_prompt // "breaking news studio photography"')
-          export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // .image_prompt // "global news press conference photography"')
-          export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // .image_prompt // "modern city news broadcast photography"')
+          export MAIN_HEADLINE=$(echo "$CLEAN_JSON" | jq -r '.main_headline // .part1_text // "முக்கிய செய்தி"')
+          export PARA_PART1=$(echo "$CLEAN_JSON" | jq -r '.para_part1 // .part1_text // "முக்கியச் செய்தி வெளியாகியுள்ளது."')
+          export PARA_PART2=$(echo "$CLEAN_JSON" | jq -r '.para_part2 // .part2_text // "இது குறித்து அதிகாரப்பூர்வ தகவல் வெளியிடப்பட்டுள்ளது."')
+          export PARA_PART3=$(echo "$CLEAN_JSON" | jq -r '.para_part3 // .part3_text // "மேலும் முழு விவரங்கள் கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."')
+          export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "breaking news studio photography"')
+          export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "global news press conference photography"')
+          export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "modern city news broadcast photography"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
 
           python3 -c '
