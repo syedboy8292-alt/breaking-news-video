@@ -6,7 +6,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Install FFmpeg, Tamil Fonts & Free Tamil AI Voice
@@ -75,6 +75,11 @@ jobs:
           '
 
           python3 make_video.py
+          if [ -f voice.mp3 ]; then
+            ffmpeg -y -i video_only.mp4 -i voice.mp3 -f lavfi -i "aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d=15" -filter_complex "[1:a]volume=1.6[v];[2:a]volume=0.30[m];[v][m]amix=inputs=2:duration=first[aout]" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 192k -shortest output.mp4
+          else
+            ffmpeg -y -i video_only.mp4 -f lavfi -i "aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d=15" -c:v copy -c:a aac -b:a 192k -shortest output.mp4
+          fi
       - name: Publish 1080x1080 Video Post with Full Tamil News
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
@@ -124,3 +129,4 @@ jobs:
             -H "Content-Type: application/json" \
             -d "$PAYLOAD_POST")
           echo "POST_RES: $POST_RES"
+
