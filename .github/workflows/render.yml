@@ -13,36 +13,40 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
           pip install edge-tts
-      - name: Parse JSON, Fetch HD News Photo & Generate Video
+      - name: Parse JSON, Generate 3 AI Photos & Build 1080x1080 Video
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
-          ARTICLE_URL: ${{ github.event.client_payload.article_url }}
         run: |
           CLEAN_JSON=$(echo "$RAW_JSON" | sed 's/```json//g; s/```//g')
-          export HOOK_LINE1=$(echo "$CLEAN_JSON" | jq -r '.hook_line1 // .hook_text // "முக்கிய செய்தி"')
-          export HOOK_LINE2=$(echo "$CLEAN_JSON" | jq -r '.hook_line2 // "முழு விவரம் கீழே"')
-          export MOOD_COLOR=$(echo "$CLEAN_JSON" | jq -r '.mood_color // "#D90429"')
+          export PART1_TEXT=$(echo "$CLEAN_JSON" | jq -r '.part1_text // .hook_line1 // "முக்கிய செய்தி"')
+          export PART2_TEXT=$(echo "$CLEAN_JSON" | jq -r '.part2_text // .hook_line2 // "விரிவான தகவல்"')
+          export PART3_TEXT=$(echo "$CLEAN_JSON" | jq -r '.part3_text // "முழு விவரம் கீழே"')
+          export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // .image_prompt // "breaking news studio photography"')
+          export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // .image_prompt // "global news press conference photography"')
+          export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // .image_prompt // "modern city news broadcast photography"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
 
           python3 -c '
-          import os, re, urllib.request
-          url = os.environ.get("ARTICLE_URL", "").strip()
-          if url.startswith("http"):
+          import os, urllib.parse, urllib.request
+          prompts = [
+              (os.environ.get("IMG1_PROMPT", "news"), "photo1.jpg", 101),
+              (os.environ.get("IMG2_PROMPT", "news"), "photo2.jpg", 202),
+              (os.environ.get("IMG3_PROMPT", "news"), "photo3.jpg", 303),
+          ]
+          base = "https://pollinations.ai"
+          for prompt, fname, seed in prompts:
+              encoded = urllib.parse.quote(prompt.strip() + ", photorealistic, high quality, no text, no watermark")
+              ai_url = f"{base}{encoded}?width=1024&height=640&seed={seed}&nologo=true"
               try:
-                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-                  html = urllib.request.urlopen(req, timeout=15).read().decode("utf-8", errors="ignore")
-                  m = re.search(r"property=[\"'\'']og:image[\"'\''][^>]+content=[\"'\'']([^\"'\'']+)[\"'\'']", html)
-                  if not m:
-                      m = re.search(r"content=[\"'\'']([^\"'\'']+)[\"'\''][^>]+property=[\"'\'']og:image[\"'\'']", html)
-                  if m:
-                      img_url = m.group(1).replace("&amp;", "&")
-                      urllib.request.urlretrieve(img_url, "news_photo.jpg")
+                  req = urllib.request.Request(ai_url, headers={"User-Agent": "Mozilla/5.0"})
+                  with urllib.request.urlopen(req, timeout=30) as resp, open(fname, "wb") as f:
+                      f.write(resp.read())
               except Exception as e:
-                  print("Image fetch skipped:", e)
+                  print(f"Fallback for {fname}:", e)
           '
 
           python3 make_video.py
-      - name: Publish Reel with Full Tamil News
+      - name: Publish 1080x1080 Video Post with Full Tamil News
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
@@ -61,18 +65,18 @@ jobs:
           FNAME_B64=$(printf '%s' "breaking_news.mp4" | base64 | tr -d '\n')
           ORG_B64=$(printf '%s' "$ORG_ID" | base64 | tr -d '\n')
 
-          UPLOAD_REEL=$(curl -s -X POST "$UP_URL" \
+          UPLOAD_VID=$(curl -s -X POST "$UP_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Tus-Resumable: 1.0.0" \
             -H "Content-Type: application/offset+octet-stream" \
             -H "Upload-Length: $FILE_SIZE" \
             -H "Upload-Metadata: filename $FNAME_B64,organizationId $ORG_B64" \
             --data-binary @"$FILE")
-          REEL_ASSET_ID=$(echo "$UPLOAD_REEL" | jq -r '.id')
+          VID_ASSET_ID=$(echo "$UPLOAD_VID" | jq -r '.id')
 
           QUERY='mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id } } ... on MutationError { message } } }'
 
-          PAYLOAD_REEL=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$REEL_ASSET_ID" '{
+          PAYLOAD_POST=$(jq -n --arg q "$QUERY" --arg text "$CAPTION" --arg asset "$VID_ASSET_ID" '{
             query: $q,
             variables: {
               input: {
@@ -80,14 +84,15 @@ jobs:
                 text: $text,
                 schedulingType: "automatic",
                 mode: "shareNow",
-                metadata: { facebook: { type: "reel" } },
+                metadata: { facebook: { type: "post" } },
                 assets: [ { video: { id: $asset } } ]
               }
             }
           }')
 
-          REEL_RES=$(curl -s -X POST "$API_URL" \
+          POST_RES=$(curl -s -X POST "$API_URL" \
             -H "Authorization: Bearer $BUFFER_API_KEY" \
             -H "Content-Type: application/json" \
-            -d "$PAYLOAD_REEL")
-          echo "REEL_RES: $REEL_RES"
+            -d "$PAYLOAD_POST")
+          echo "POST_RES: $POST_RES"
+
