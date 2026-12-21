@@ -11,8 +11,6 @@ p1_text = os.environ.get("PARA_PART1", "").strip() or "முக்கியச�
 p2_text = os.environ.get("PARA_PART2", "").strip() or "இது குறித்து அதிகாரப்பூர்வ தகவல் வெளியிடப்பட்டுள்ளது."
 p3_text = os.environ.get("PARA_PART3", "").strip() or "மேலும் முழு விவரங்கள் கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."
 
-full_voice_text = f"{main_headline}. {p1_text} {p2_text} {p3_text}"
-
 def get_live_rates():
     gold, silver, petrol, diesel = "Rs.9,250/g", "Rs.108/g", "Rs.100.80/L", "Rs.92.39/L"
     headers = {"User-Agent": "Mozilla/5.0"}
@@ -48,18 +46,34 @@ def get_live_rates():
 
 rates_ticker_text = get_live_rates()
 
-has_voice = False
-try:
-    subprocess.run([
-        "edge-tts", "--voice", "ta-IN-PallaviNeural", "--rate=+12%",
-        "--text", full_voice_text, "--write-media", "voice.mp3"
-    ], check=True)
-    if os.path.exists("voice.mp3") and os.path.getsize("voice.mp3") > 500:
-        has_voice = True
-except Exception:
-    has_voice = False
+# Generate 3 separate Tamil AI Voice segments so Text & Voice match 100% in sync!
+voice_texts = [f"{main_headline}. {p1_text}", p2_text, p3_text]
+seg_durations = [4.0, 4.0, 4.0]
+voice_files = ["v1.mp3", "v2.mp3", "v3.mp3"]
+has_all_voices = True
 
-duration = 12.0
+for i, (vtxt, vfile) in enumerate(zip(voice_texts, voice_files)):
+    try:
+        subprocess.run(["edge-tts", "--voice", "ta-IN-PallaviNeural", "--rate=+8%", "--text", vtxt, "--write-media", vfile], check=True)
+        if os.path.exists(vfile) and os.path.getsize(vfile) > 500:
+            probe = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", vfile]).decode().strip()
+            seg_durations[i] = max(3.2, float(probe) + 0.35)
+        else:
+            has_all_voices = False
+    except Exception:
+        has_all_voices = False
+
+if has_all_voices:
+    with open("vlist.txt", "w") as vf:
+        for i, vfile in enumerate(voice_files):
+            padded = f"vp{i}.mp3"
+            subprocess.run(["ffmpeg", "-y", "-i", vfile, "-af", f"apad=whole_dur={seg_durations[i]}", "-c:a", "libmp3lame", padded], check=True)
+            vf.write(f"file '{padded}'\n")
+    subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "vlist.txt", "-c", "copy", "voice.mp3"], check=True)
+
+t_end1 = seg_durations[0]
+t_end2 = seg_durations[0] + seg_durations[1]
+duration = seg_durations[0] + seg_durations[1] + seg_durations[2]
 fps = 24
 total_frames = int(fps * duration)
 
@@ -128,24 +142,27 @@ for f in range(total_frames):
     t = f / fps
     pulse = 0.5 + 0.5 * math.sin(t * 7.0)
 
-    if t < 4.0:
+    if t < t_end1:
         scene = 0
         local_t = t
+        seg_dur = seg_durations[0]
         active_para = p1_text
         para_accent = (0, 235, 255, 255)
-        zoom = 1.0 + 0.12 * (local_t / 4.0)
-    elif t < 8.0:
+        zoom = 1.0 + 0.12 * (local_t / seg_dur)
+    elif t < t_end2:
         scene = 1
-        local_t = t - 4.0
+        local_t = t - t_end1
+        seg_dur = seg_durations[1]
         active_para = p2_text
         para_accent = (255, 210, 60, 255)
-        zoom = 1.12 - 0.12 * (local_t / 4.0)
+        zoom = 1.12 - 0.12 * (local_t / seg_dur)
     else:
         scene = 2
-        local_t = t - 8.0
+        local_t = t - t_end2
+        seg_dur = seg_durations[2]
         active_para = p3_text
         para_accent = (120, 255, 165, 255)
-        zoom = 1.0 + 0.12 * (local_t / 4.0)
+        zoom = 1.0 + 0.12 * (local_t / seg_dur)
 
     img = Image.new("RGB", (1080, 1080), color=(255, 255, 255))
     draw = ImageDraw.Draw(img, "RGBA")
@@ -194,6 +211,7 @@ for f in range(total_frames):
     y_para_top = y_head_top + head_h + 26
     draw_colored_paragraph(draw, para_cx, y_para_top, active_para, para_accent)
 
+    # Bottom White Ticker Bar back at 1000-1080px as you liked
     bar_y = 1000
     draw.rectangle([20, bar_y, 1060, 1080], fill=(255, 255, 255, 255))
     draw.line([(20, bar_y), (1060, bar_y)], fill=(230, 0, 35, 255), width=4)
@@ -204,13 +222,3 @@ for f in range(total_frames):
     t_draw.text((tx, 40), rates_ticker_text, font=font_rates, fill=(215, 0, 30, 255), anchor="lm")
     img.paste(ticker_img, (20, bar_y), ticker_img)
 
-    img.convert("RGB").save(f"frames/frame_{f:04d}.png")
-
-subprocess.run(["ffmpeg", "-y", "-framerate", str(fps), "-i", "frames/frame_%04d.png", "-c:v", "libx264", "-pix_fmt", "yuv420p", "video_only.mp4"], check=True)
-
-music_expr = f"aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t\\,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d={duration}"
-
-if has_voice:
-    subprocess.run(["ffmpeg", "-y", "-i", "video_only.mp4", "-i", "voice.mp3", "-f", "lavfi", "-i", music_expr, "-filter_complex", "[1:a]volume=1.6[v];[2:a]volume=0.30[m];[v][m]amix=inputs=2:duration=longest[aout]", "-map", "0:v", "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", str(duration), "output.mp4"], check=True)
-else:
-    subprocess.run(["ffmpeg", "-y", "-i", "video_only.mp4", "-f", "lavfi", "-i", music_expr, "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", str(duration), "output.mp4"], check=True)
