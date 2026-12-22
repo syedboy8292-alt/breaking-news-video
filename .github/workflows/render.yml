@@ -22,57 +22,30 @@ jobs:
           export PARA_PART1=$(echo "$CLEAN_JSON" | jq -r '.para_part1 // .part1_text // "முக்கியச் செய்தி வெளியாகியுள்ளது."')
           export PARA_PART2=$(echo "$CLEAN_JSON" | jq -r '.para_part2 // .part2_text // "இது குறித்து அதிகாரப்பூர்வ தகவல் வெளியிடப்பட்டுள்ளது."')
           export PARA_PART3=$(echo "$CLEAN_JSON" | jq -r '.para_part3 // .part3_text // "மேலும் முழு விவரங்கள் கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."')
-          export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "news broadcast"')
+          export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "breaking news"')
           export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "world news"')
           export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "press conference"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
 
-          python3 -c '
-          import os, json, urllib.parse, urllib.request
-          queries = [
-              (os.environ.get("IMG1_PROMPT", "news"), "photo1.jpg"),
-              (os.environ.get("IMG2_PROMPT", "world news"), "photo2.jpg"),
-              (os.environ.get("IMG3_PROMPT", "press conference"), "photo3.jpg"),
-          ]
-          headers = {"User-Agent": "NewsPaper360/1.0 (https://github.com)"}
-          wiki_domain = "commons." + "wikimedia.org"
-          wiki_api = "https://" + wiki_domain + "/w/api.php"
-          for idx, (q, fname) in enumerate(queries):
-              words = " ".join(q.split()[:3])
-              for search_term in [words, "protest rally", "world news", "government building"]:
-                  params = urllib.parse.urlencode({
-                      "action": "query",
-                      "generator": "search",
-                      "gsrsearch": f"filetype:bitmap {search_term}",
-                      "gsrnamespace": "6",
-                      "gsrlimit": "10",
-                      "prop": "imageinfo",
-                      "iiprop": "url",
-                      "iiurlwidth": "1024",
-                      "format": "json"
-                  })
-                  try:
-                      req = urllib.request.Request(f"{wiki_api}?{params}", headers=headers)
-                      data = json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
-                      pages = list(data.get("query", {}).get("pages", {}).values())
-                      saved = False
-                      for p in pages:
-                          info = p.get("imageinfo", [{}])[0]
-                          img_url = info.get("thumburl") or info.get("url", "")
-                          if img_url.lower().endswith((".jpg", ".jpeg", ".png")):
-                              ireq = urllib.request.Request(img_url, headers=headers)
-                              with urllib.request.urlopen(ireq, timeout=20) as resp, open(fname, "wb") as f:
-                                  content = resp.read()
-                                  if len(content) > 5000:
-                                      f.write(content)
-                                      saved = True
-                                      print(f"Saved {fname} from {search_term}")
-                                      break
-                      if saved:
-                          break
-                  except Exception as e:
-                      print("Photo retry:", e)
-          '
+          fetch_photo() {
+            local query="$1"
+            local outfile="$2"
+            local fallback_seed="$3"
+            local encoded=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$query'))")
+            local api_url="https://wikimedia.org{encoded}&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
+            local img_url=$(curl -sL -A "Mozilla/5.0" "$api_url" | jq -r '.query.pages[]?.imageinfo[0]?.thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
+            if [ -n "$img_url" ]; then
+              curl -sL -A "Mozilla/5.0" "$img_url" -o "$outfile"
+            fi
+            if [ ! -s "$outfile" ] || [ $(wc -c < "$outfile") -lt 5000 ]; then
+              curl -sL "https://picsum.photos{fallback_seed}/1040/540" -o "$outfile"
+            fi
+            echo "Downloaded $outfile size: $(wc -c < "$outfile")"
+          }
+
+          fetch_photo "$(echo "$IMG1_PROMPT" | cut -d' ' -f1-2)" "photo1.jpg" "news101"
+          fetch_photo "$(echo "$IMG2_PROMPT" | cut -d' ' -f1-2)" "photo2.jpg" "news202"
+          fetch_photo "$(echo "$IMG3_PROMPT" | cut -d' ' -f1-2)" "photo3.jpg" "news303"
 
           python3 make_video.py
           MUSIC="aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t\,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d=45"
