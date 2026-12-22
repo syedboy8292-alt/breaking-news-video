@@ -38,34 +38,9 @@ def get_live_rates():
 
 rates_ticker_text = get_live_rates()
 
-voice_texts = [f"{main_headline}. {p1_text}", p2_text, p3_text]
-seg_durations = [4.0, 4.0, 4.0]
-voice_files = ["v1.mp3", "v2.mp3", "v3.mp3"]
-has_all_voices = True
-
-for i, (vtxt, vfile) in enumerate(zip(voice_texts, voice_files)):
-    try:
-        subprocess.run(["edge-tts", "--voice", "ta-IN-PallaviNeural", "--rate=+8%", "--text", vtxt, "--write-media", vfile], check=True)
-        if os.path.exists(vfile) and os.path.getsize(vfile) > 500:
-            probe = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", vfile]).decode().strip()
-            seg_durations[i] = max(3.2, float(probe) + 0.35)
-        else:
-            has_all_voices = False
-    except Exception:
-        has_all_voices = False
-
-if has_all_voices:
-    with open("vlist.txt", "w") as vf:
-        for i, vfile in enumerate(voice_files):
-            padded = f"vp{i}.mp3"
-            subprocess.run(["ffmpeg", "-y", "-i", vfile, "-af", f"apad=whole_dur={seg_durations[i]}", "-c:a", "libmp3lame", padded], check=True)
-            vf.write(f"file '{padded}'\n")
-    subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "vlist.txt", "-c", "copy", "voice.mp3"], check=True)
-
-t_end1 = seg_durations[0]
-t_end2 = seg_durations[0] + seg_durations[1]
-duration = seg_durations[0] + seg_durations[1] + seg_durations[2]
-fps = 20
+# Clean 12-Second Video (4 seconds per photo & paragraph, No AI Voice!)
+duration = 12.0
+fps = 24
 total_frames = int(fps * duration)
 
 CARD_W, CARD_H = 1040, 540
@@ -92,9 +67,6 @@ cards = [c if c is not None else valid_c for c in cards]
 
 font_en_news = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
 font_en_upd = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
-font_logo_lg = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 34)
-font_logo_sm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 24)
-font_logo_xs = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 16)
 font_rates = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
 font_ta_headline = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 44)
 font_ta_para = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf", 29)
@@ -107,17 +79,23 @@ for y in range(GRAD_H):
     ratio = min(1.0, y / float(GRAD_H))
     g_draw.line([(0, y), (1040, y)], fill=(int(5 * (1 - ratio)), int(42 + 25 * (1 - ratio)), int(125 + 65 * (1 - ratio)), alpha))
 
-# Pre-render static white base & ticker strip once for 50x faster rendering!
 base_template = Image.new("RGB", (1080, 1080), color=(255, 255, 255))
 b_draw = ImageDraw.Draw(base_template)
 b_draw.rectangle([30, 14, 165, 54], fill=(230, 0, 35))
 b_draw.text((97, 34), "NEWS", font=font_en_news, fill="white", anchor="mm")
 b_draw.text((97, 76), "UPDATE", font=font_en_upd, fill=(100, 110, 125), anchor="lm")
-b_draw.rounded_rectangle([740, 14, 1050, 94], radius=10, fill=(20, 20, 25))
-b_draw.rectangle([975, 14, 1050, 94], fill=(230, 0, 35))
-b_draw.text((857, 38), "NEWS PAPER", font=font_logo_sm, fill="white", anchor="mm")
-b_draw.text((857, 68), "TAMIL LIVE", font=font_logo_xs, fill=(255, 215, 0), anchor="mm")
-b_draw.text((1012, 54), "360", font=font_logo_lg, fill="white", anchor="mm")
+
+# Paste User's Uploaded Channel Logo (logo.png.png) on Top Right
+logo_file = "logo.png.png" if os.path.exists("logo.png.png") else ("logo.png" if os.path.exists("logo.png") else None)
+if logo_file:
+    raw_logo = Image.open(logo_file).convert("RGBA")
+    l_h = 84
+    l_w = int(raw_logo.width * (l_h / raw_logo.height))
+    if l_w > 340:
+        l_w = 340
+        l_h = int(raw_logo.height * (l_w / raw_logo.width))
+    user_logo = raw_logo.resize((l_w, l_h), Image.Resampling.LANCZOS)
+    base_template.paste(user_logo, (1050 - l_w, 13 + (84 - l_h) // 2), user_logo)
 
 ticker_strip = Image.new("RGB", (3400, 80), (255, 255, 255))
 ts_draw = ImageDraw.Draw(ticker_strip)
@@ -141,7 +119,6 @@ def draw_colored_paragraph(draw_obj, cx, top_y, text_str, highlight_color):
             draw_obj.text((curr_x, curr_y), word, font=font_ta_para, fill=w_col, anchor="la")
             curr_x += draw_obj.textlength(word + " ", font=font_ta_para)
 
-# Direct Pipe to FFmpeg (No slow PNG saving!)
 ffmpeg_proc = subprocess.Popen([
     "ffmpeg", "-y", "-f", "rawvideo", "-vcodec", "rawvideo", "-s", "1080x1080",
     "-pix_fmt", "rgb24", "-r", str(fps), "-i", "-",
@@ -152,18 +129,18 @@ for f in range(total_frames):
     t = f / fps
     pulse = 0.5 + 0.5 * math.sin(t * 7.0)
 
-    if t < t_end1:
-        scene, local_t, seg_dur = 0, t, seg_durations[0]
+    if t < 4.0:
+        scene, local_t = 0, t
         active_para, para_accent = p1_text, (0, 235, 255)
-        zoom = 1.0 + 0.12 * (local_t / seg_dur)
-    elif t < t_end2:
-        scene, local_t, seg_dur = 1, t - t_end1, seg_durations[1]
+        zoom = 1.0 + 0.12 * (local_t / 4.0)
+    elif t < 8.0:
+        scene, local_t = 1, t - 4.0
         active_para, para_accent = p2_text, (255, 210, 60)
-        zoom = 1.12 - 0.12 * (local_t / seg_dur)
+        zoom = 1.12 - 0.12 * (local_t / 4.0)
     else:
-        scene, local_t, seg_dur = 2, t - t_end2, seg_durations[2]
+        scene, local_t = 2, t - 8.0
         active_para, para_accent = p3_text, (120, 255, 165)
-        zoom = 1.0 + 0.12 * (local_t / seg_dur)
+        zoom = 1.0 + 0.12 * (local_t / 4.0)
 
     img = base_template.copy()
     draw = ImageDraw.Draw(img)
@@ -200,6 +177,3 @@ for f in range(total_frames):
 
 ffmpeg_proc.stdin.close()
 ffmpeg_proc.wait()
-os.system(f"ffmpeg -y -i video_only.mp4 {'-i voice.mp3' if has_all_voices else ''} -f lavfi -i 'aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d={duration}' {'-filter_complex \"[1:a]volume=1.6[v];[2:a]volume=0.30[m];[v][m]amix=inputs=2:duration=longest[aout]\" -map 0:v -map \"[aout]\"' if has_all_voices else ''} -c:v copy -c:a aac -b:a 192k -t {duration} output.mp4")
-
-
