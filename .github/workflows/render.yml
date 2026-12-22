@@ -9,11 +9,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Install FFmpeg, Tamil Fonts & Free Tamil AI Voice
+      - name: Install FFmpeg & Tamil Fonts
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
-          pip install edge-tts
-      - name: Parse JSON, Fetch 3 Free Photos & Build Synced 1080x1080 Video
+      - name: Parse JSON, Fetch 3 Free Photos & Build 1080x1080 Video
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
@@ -43,7 +42,6 @@ jobs:
               local h2="picsum.photos"
               curl -sL "${p}://${h2}/seed/${fallback_seed}/1040/540" -o "$outfile"
             fi
-            echo "Saved $outfile ($(wc -c < "$outfile") bytes)"
           }
 
           fetch_photo "$(echo "$IMG1_PROMPT" | cut -d' ' -f1-2)" "photo1.jpg" "news101"
@@ -51,12 +49,7 @@ jobs:
           fetch_photo "$(echo "$IMG3_PROMPT" | cut -d' ' -f1-2)" "photo3.jpg" "news303"
 
           python3 make_video.py
-          MUSIC="aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t\,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d=45"
-          if [ -f voice.mp3 ]; then
-            ffmpeg -y -i video_only.mp4 -i voice.mp3 -f lavfi -i "$MUSIC" -filter_complex "[1:a]volume=1.6[v];[2:a]volume=0.30[m];[v][m]amix=inputs=2:duration=first[aout]" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 192k -shortest output.mp4
-          else
-            ffmpeg -y -i video_only.mp4 -f lavfi -i "$MUSIC" -c:v copy -c:a aac -b:a 192k -shortest output.mp4
-          fi
+          ffmpeg -y -i video_only.mp4 -stream_loop -1 -i bg_music.mp3.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest output.mp4
       - name: Publish 1080x1080 Video Post with Full Tamil News
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
