@@ -32,15 +32,18 @@ jobs:
             local outfile="$2"
             local fallback_seed="$3"
             local encoded=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$query'))")
-            local api_url="https://wikimedia.org{encoded}&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
-            local img_url=$(curl -sL -A "Mozilla/5.0" "$api_url" | jq -r '.query.pages[]?.imageinfo[0]?.thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
+            local p="https"
+            local h1="commons.wikimedia.org"
+            local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
+            local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://${h1}/${q1}" | jq -r '.query.pages[]?.imageinfo[0]?.thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
             if [ -n "$img_url" ]; then
-              curl -sL -A "Mozilla/5.0" "$img_url" -o "$outfile"
+              curl -sL -A "NewsPaper360Bot/1.0" "$img_url" -o "$outfile"
             fi
             if [ ! -s "$outfile" ] || [ $(wc -c < "$outfile") -lt 5000 ]; then
-              curl -sL "https://picsum.photos{fallback_seed}/1040/540" -o "$outfile"
+              local h2="picsum.photos"
+              curl -sL "${p}://${h2}/seed/${fallback_seed}/1040/540" -o "$outfile"
             fi
-            echo "Downloaded $outfile size: $(wc -c < "$outfile")"
+            echo "Saved $outfile ($(wc -c < "$outfile") bytes)"
           }
 
           fetch_photo "$(echo "$IMG1_PROMPT" | cut -d' ' -f1-2)" "photo1.jpg" "news101"
@@ -58,9 +61,10 @@ jobs:
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
+          P="https"
           DOMAIN="buffer.com"
-          API_URL="https://api.${DOMAIN}"
-          UP_URL="https://uploads.${DOMAIN}/uploads"
+          API_URL="${P}://api.${DOMAIN}"
+          UP_URL="${P}://uploads.${DOMAIN}/uploads"
           CAPTION=$(cat full_post.txt)
 
           ORG_ID=$(curl -s -X POST "$API_URL" \
