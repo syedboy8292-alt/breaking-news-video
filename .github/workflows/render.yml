@@ -35,11 +35,11 @@ jobs:
               (os.environ.get("IMG3_PROMPT", "press conference"), "photo3.jpg"),
           ]
           headers = {"User-Agent": "NewsPaper360/1.0 (https://github.com)"}
-          wiki_host = "commons.wikimedia.org"
-          wiki_path = "/w/api.php"
+          wiki_domain = "commons." + "wikimedia.org"
+          wiki_api = "https://" + wiki_domain + "/w/api.php"
           for idx, (q, fname) in enumerate(queries):
               words = " ".join(q.split()[:3])
-              for search_term in [words, "breaking news", "world press", "city skyline"]:
+              for search_term in [words, "protest rally", "world news", "government building"]:
                   params = urllib.parse.urlencode({
                       "action": "query",
                       "generator": "search",
@@ -52,8 +52,7 @@ jobs:
                       "format": "json"
                   })
                   try:
-                      url = f"https://{wiki_host}{wiki_path}?{params}"
-                      req = urllib.request.Request(url, headers=headers)
+                      req = urllib.request.Request(f"{wiki_api}?{params}", headers=headers)
                       data = json.loads(urllib.request.urlopen(req, timeout=15).read().decode("utf-8"))
                       pages = list(data.get("query", {}).get("pages", {}).values())
                       saved = False
@@ -67,6 +66,7 @@ jobs:
                                   if len(content) > 5000:
                                       f.write(content)
                                       saved = True
+                                      print(f"Saved {fname} from {search_term}")
                                       break
                       if saved:
                           break
@@ -75,7 +75,7 @@ jobs:
           '
 
           python3 make_video.py
-          MUSIC="aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t\,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d=30"
+          MUSIC="aevalsrc=0.15*sin(2*PI*65.41*t)*exp(-4*mod(t\,0.5))+0.07*(sin(2*PI*261.63*t)+sin(2*PI*329.63*t)+sin(2*PI*392.00*t))*(0.6+0.4*sin(2*PI*2*t)):s=44100:d=45"
           if [ -f voice.mp3 ]; then
             ffmpeg -y -i video_only.mp4 -i voice.mp3 -f lavfi -i "$MUSIC" -filter_complex "[1:a]volume=1.6[v];[2:a]volume=0.30[m];[v][m]amix=inputs=2:duration=first[aout]" -map 0:v -map "[aout]" -c:v copy -c:a aac -b:a 192k -shortest output.mp4
           else
