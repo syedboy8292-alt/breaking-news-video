@@ -1,40 +1,12 @@
 import os
-import re
 import math
 import subprocess
 import textwrap
-import urllib.request
 from PIL import Image, ImageDraw, ImageFont
 
 p1_text = os.environ.get("PARA_PART1", "").strip() or "முக்கியச் செய்தி வெளியாகியுள்ளது. இது குறித்து முழு விவரங்கள் தற்போது வெளியிடப்பட்டுள்ளன."
 p2_text = os.environ.get("PARA_PART2", "").strip() or "மேலும் இது தொடர்பான கூடுதல் தகவல்கள் மற்றும் முழு செய்தி கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."
-
-def get_live_rates():
-    gold, silver, petrol, diesel = "Rs.9,250/g", "Rs.108/g", "Rs.100.80/L", "Rs.92.39/L"
-    headers = {"User-Agent": "Mozilla/5.0"}
-    try:
-        html = urllib.request.urlopen(urllib.request.Request("https://goodreturns.in", headers=headers), timeout=5).read().decode("utf-8", errors="ignore")
-        m = re.search(r"22 Carat Gold Rate.*?₹\s*([0-9,]+)", html, re.S)
-        if m: gold = f"Rs.{m.group(1)}/g"
-    except Exception: pass
-    try:
-        html = urllib.request.urlopen(urllib.request.Request("https://goodreturns.in", headers=headers), timeout=5).read().decode("utf-8", errors="ignore")
-        m = re.search(r"1 Gram Silver Rate.*?₹\s*([0-9,.]+)", html, re.S)
-        if m: silver = f"Rs.{m.group(1)}/g"
-    except Exception: pass
-    try:
-        html = urllib.request.urlopen(urllib.request.Request("https://goodreturns.in", headers=headers), timeout=5).read().decode("utf-8", errors="ignore")
-        m = re.search(r"₹\s*(10[0-9]\.[0-9]{2})", html)
-        if m: petrol = f"Rs.{m.group(1)}/L"
-    except Exception: pass
-    try:
-        html = urllib.request.urlopen(urllib.request.Request("https://goodreturns.in", headers=headers), timeout=5).read().decode("utf-8", errors="ignore")
-        m = re.search(r"₹\s*(9[0-9]\.[0-9]{2})", html)
-        if m: diesel = f"Rs.{m.group(1)}/L"
-    except Exception: pass
-    return f"GOLD: {gold}   |   SILVER: {silver}   |   PETROL: {petrol}   |   DIESEL: {diesel}"
-
-rates_ticker_text = get_live_rates()
+rates_ticker_text = os.environ.get("RATES_TICKER", "").strip() or "CHENNAI LIVE RATES  |  GOLD (22K)  |  SILVER  |  PETROL  |  DIESEL"
 
 duration = 12.0
 fps = 24
@@ -92,17 +64,15 @@ if logo_file:
     user_logo = raw_logo.resize((l_w, l_h), Image.Resampling.LANCZOS)
     base_template.paste(user_logo, (1050 - l_w, 13 + (84 - l_h) // 2), user_logo)
 
-ticker_strip = Image.new("RGB", (3400, 80), (255, 255, 255))
+ticker_strip = Image.new("RGB", (4600, 80), (255, 255, 255))
 ts_draw = ImageDraw.Draw(ticker_strip)
-ts_draw.line([(0, 0), (3400, 0)], fill=(230, 0, 35), width=4)
+ts_draw.line([(0, 0), (4600, 0)], fill=(230, 0, 35), width=4)
 ts_draw.text((1050, 40), rates_ticker_text + "   |   " + rates_ticker_text, font=font_rates, fill=(215, 0, 30), anchor="lm")
 
-# Exact Style from User's Sample Image (6 lines, 175 chars, Alternating Yellow & White lines)
 def draw_sample_style_paragraph(draw_obj, cx, start_y, text_str, accent_color):
     lines = textwrap.wrap(text_str, width=32)[:6]
     line_h = 54
     for idx, line in enumerate(lines):
-        # Line 0 and Line 3 in vibrant Yellow/Cyan; other lines in crisp White
         col = accent_color if idx in (0, 3) else (255, 255, 255)
         draw_obj.text((cx, start_y + idx * line_h), line, font=font_ta_para, fill=col, anchor="ma")
 
@@ -116,7 +86,6 @@ for f in range(total_frames):
     t = f / fps
     pulse = 0.5 + 0.5 * math.sin(t * 7.0)
 
-    # 3 Photos change every 4 seconds (Zoom In / Zoom Out)
     if t < 4.0:
         img_idx = 0
         zoom = 1.0 + 0.12 * (t / 4.0)
@@ -127,17 +96,16 @@ for f in range(total_frames):
         img_idx = 2
         zoom = 1.0 + 0.12 * ((t - 8.0) / 4.0)
 
-    # 2 Paragraphs change slowly every 6 seconds (0-6s & 6-12s)
     if t < 6.0:
         para_idx = 0
         local_p_t = t
         active_para = p1_text
-        line_accent = (255, 238, 0)     # Bright Yellow (#FFEE00) matching sample image
+        line_accent = (255, 238, 0)
     else:
         para_idx = 1
         local_p_t = t - 6.0
         active_para = p2_text
-        line_accent = (0, 238, 255)     # Bright Cyan/Yellow alternate for 2nd paragraph
+        line_accent = (0, 238, 255)
 
     img = base_template.copy()
     draw = ImageDraw.Draw(img)
@@ -162,7 +130,7 @@ for f in range(total_frames):
     para_cx = int(1440 - 900 * p_ease) if para_idx == 1 else int(-360 + 900 * p_ease)
     draw_sample_style_paragraph(draw, para_cx, grad_y + 165, active_para, line_accent)
 
-    offset_x = int((t * 210) % 1800)
+    offset_x = int((t * 230) % 2350)
     img.paste(ticker_strip.crop((offset_x, 0, offset_x + 1040, 80)), (20, 1000))
 
     ffmpeg_proc.stdin.write(img.tobytes())
