@@ -24,7 +24,8 @@ def load_card_photo(fname):
             else:
                 nw, nh = CARD_W, int(CARD_W / aspect)
             res = raw.resize((nw, nh), Image.Resampling.BILINEAR)
-            l, t = (nw - CARD_W) // 2, (nh - CARD_H) // 2
+            l = (nw - CARD_W) // 2
+            t = (nh - CARD_H) // 5
             return res.crop((l, t, l + CARD_W, t + CARD_H))
         except Exception:
             pass
@@ -88,13 +89,13 @@ for f in range(total_frames):
 
     if t < 4.0:
         img_idx = 0
-        zoom = 1.0 + 0.12 * (t / 4.0)
+        zoom = 1.0 + 0.10 * (t / 4.0)
     elif t < 8.0:
         img_idx = 1
-        zoom = 1.12 - 0.12 * ((t - 4.0) / 4.0)
+        zoom = 1.10 - 0.10 * ((t - 4.0) / 4.0)
     else:
         img_idx = 2
-        zoom = 1.0 + 0.12 * ((t - 8.0) / 4.0)
+        zoom = 1.0 + 0.10 * ((t - 8.0) / 4.0)
 
     if t < 6.0:
         para_idx = 0
@@ -117,7 +118,8 @@ for f in range(total_frames):
     if cards[img_idx]:
         zw, zh = int(CARD_W * zoom), int(CARD_H * zoom)
         z_img = cards[img_idx].resize((zw, zh), Image.Resampling.BILINEAR)
-        zx, zy = (zw - CARD_W) // 2, (zh - CARD_H) // 2
+        zx = (zw - CARD_W) // 2
+        zy = (zh - CARD_H) // 5
         img.paste(z_img.crop((zx, zy, zx + CARD_W, zy + CARD_H)), (20, photo_y))
     else:
         draw.rectangle([20, photo_y, 1060, photo_y + CARD_H], fill=(15, 40, 90))
