@@ -12,7 +12,7 @@ jobs:
       - name: Install FFmpeg & Tamil Fonts
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
-      - name: Parse JSON, Fetch Content-Related Photos & Build 1080x1080 Video
+      - name: Parse JSON, Fetch Live Chennai Rates & News Photos
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
@@ -22,9 +22,67 @@ jobs:
           export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "breaking news"')
           export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "world news"')
           export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "press conference"')
-          export RATES_TICKER=$(echo "$CLEAN_JSON" | jq -r '.rates_ticker // "CHENNAI LIVE RATES  |  GOLD (22K)  |  SILVER  |  PETROL  |  DIESEL"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
 
+          # 1. Fetch Live Chennai Gold, Silver, Petrol & Diesel Rates via Python + curl
+          export RATES_TICKER=$(python3 -c '
+          import re, json, subprocess
+          p = "https"
+          def fetch(u):
+              return subprocess.check_output(["curl", "-sL", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", u], timeout=10).decode("utf-8", errors="ignore")
+
+          gold, silver, petrol, diesel = "", "", "Rs.100.80/L", "Rs.92.39/L"
+          try:
+              h = fetch(f"{p}://www.goodreturns.in/gold-rates/chennai.html")
+              m = re.search(r"22 Carat Gold.*?₹\s*([0-9,]{4,7})", h, re.S)
+              if m:
+                  v = int(m.group(1).replace(",", ""))
+                  if v > 50000: v = v // 8
+                  gold = f"Rs.{v:,}/g"
+          except Exception: pass
+
+          if not gold:
+              try:
+                  s = json.loads(fetch(f"{p}://https://gold-api.com"))
+                  fx = json.loads(fetch(f"{p}://https://er-api.com"))
+                  v = int(((float(s["price"]) * float(fx["rates"]["INR"])) / 31.1035) * 0.916 * 1.095)
+                  gold = f"Rs.{v:,}/g"
+              except Exception: gold = "Rs.13,250/g"
+
+          try:
+              h = fetch(f"{p}://www.goodreturns.in/silver-rates/chennai.html")
+              m = re.search(r"Silver Rate Today.*?₹\s*([0-9,.]{2,7})", h, re.S)
+              if m:
+                  v = float(m.group(1).replace(",", ""))
+                  if v > 5000: v = v / 1000.0
+                  silver = f"Rs.{int(round(v))}/g"
+          except Exception: pass
+
+          if not silver:
+              try:
+                  s = json.loads(fetch(f"{p}://https://gold-api.com"))
+                  fx = json.loads(fetch(f"{p}://https://er-api.com"))
+                  v = int(round(((float(s["price"]) * float(fx["rates"]["INR"])) / 31.1035) * 1.095))
+                  silver = f"Rs.{v}/g"
+              except Exception: silver = "Rs.185/g"
+
+          try:
+              h = fetch(f"{p}://www.goodreturns.in/petrol-price-in-chennai.html")
+              m = re.search(r"₹\s*(1[0-2][0-9]\.[0-9]{2})", h)
+              if m: petrol = f"Rs.{m.group(1)}/L"
+          except Exception: pass
+
+          try:
+              h = fetch(f"{p}://www.goodreturns.in/diesel-price-in-chennai.html")
+              m = re.search(r"₹\s*(9[0-9]\.[0-9]{2})", h)
+              if m: diesel = f"Rs.{m.group(1)}/L"
+          except Exception: pass
+
+          print(f"CHENNAI LIVE RATES  |  GOLD (22K): {gold}  |  SILVER: {silver}  |  PETROL: {petrol}  |  DIESEL: {diesel}")
+          ')
+          echo "FETCHED RATES: $RATES_TICKER"
+
+          # 2. Fetch Landscape Content-Related Photos (No face cut-off!)
           fetch_photo() {
             local query="$1"
             local outfile="$2"
@@ -32,8 +90,8 @@ jobs:
             local encoded=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$query'))")
             local p="https"
             local h1="commons.wikimedia.org"
-            local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
-            local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://${h1}/${q1}" | jq -r '.query.pages[]?.imageinfo[0]?.thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
+            local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url|size&iiurlwidth=1024&format=json"
+            local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://${h1}/${q1}" | jq -r '.query.pages[]?.imageinfo[0] | select(.width > .height) | .thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
             if [ -n "$img_url" ]; then
               curl -sL -A "NewsPaper360Bot/1.0" "$img_url" -o "$outfile"
             fi
