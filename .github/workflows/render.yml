@@ -22,6 +22,7 @@ jobs:
           export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "breaking news"')
           export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "world news"')
           export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "press conference"')
+          export RATES_TICKER=$(echo "$CLEAN_JSON" | jq -r '.rates_ticker // "CHENNAI LIVE RATES  |  GOLD (22K)  |  SILVER  |  PETROL  |  DIESEL"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
 
           fetch_photo() {
@@ -31,7 +32,7 @@ jobs:
             local encoded=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$query'))")
             local p="https"
             local h1="commons.wikimedia.org"
-            local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
+            local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
             local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://${h1}/${q1}" | jq -r '.query.pages[]?.imageinfo[0]?.thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
             if [ -n "$img_url" ]; then
               curl -sL -A "NewsPaper360Bot/1.0" "$img_url" -o "$outfile"
