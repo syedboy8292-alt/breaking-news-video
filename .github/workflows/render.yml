@@ -12,15 +12,13 @@ jobs:
       - name: Install FFmpeg & Tamil Fonts
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
-      - name: Parse JSON, Fetch 3 Free Photos & Build 1080x1080 Video
+      - name: Parse JSON, Fetch Content-Related Photos & Build 1080x1080 Video
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
           CLEAN_JSON=$(echo "$RAW_JSON" | sed 's/```json//g; s/```//g')
-          export MAIN_HEADLINE=$(echo "$CLEAN_JSON" | jq -r '.main_headline // .part1_text // "முக்கிய செய்தி"')
-          export PARA_PART1=$(echo "$CLEAN_JSON" | jq -r '.para_part1 // .part1_text // "முக்கியச் செய்தி வெளியாகியுள்ளது."')
-          export PARA_PART2=$(echo "$CLEAN_JSON" | jq -r '.para_part2 // .part2_text // "இது குறித்து அதிகாரப்பூர்வ தகவல் வெளியிடப்பட்டுள்ளது."')
-          export PARA_PART3=$(echo "$CLEAN_JSON" | jq -r '.para_part3 // .part3_text // "மேலும் முழு விவரங்கள் கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."')
+          export PARA_PART1=$(echo "$CLEAN_JSON" | jq -r '.para_part1 // .main_headline // "முக்கியச் செய்தி வெளியாகியுள்ளது."')
+          export PARA_PART2=$(echo "$CLEAN_JSON" | jq -r '.para_part2 // "மேலும் முழு விவரங்கள் கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."')
           export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "breaking news"')
           export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "world news"')
           export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "press conference"')
@@ -33,7 +31,7 @@ jobs:
             local encoded=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$query'))")
             local p="https"
             local h1="commons.wikimedia.org"
-            local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
+            local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=10&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json"
             local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://${h1}/${q1}" | jq -r '.query.pages[]?.imageinfo[0]?.thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
             if [ -n "$img_url" ]; then
               curl -sL -A "NewsPaper360Bot/1.0" "$img_url" -o "$outfile"
@@ -44,9 +42,9 @@ jobs:
             fi
           }
 
-          fetch_photo "$(echo "$IMG1_PROMPT" | cut -d' ' -f1-2)" "photo1.jpg" "news101"
-          fetch_photo "$(echo "$IMG2_PROMPT" | cut -d' ' -f1-2)" "photo2.jpg" "news202"
-          fetch_photo "$(echo "$IMG3_PROMPT" | cut -d' ' -f1-2)" "photo3.jpg" "news303"
+          fetch_photo "$(echo "$IMG1_PROMPT" | cut -d' ' -f1-3)" "photo1.jpg" "news101"
+          fetch_photo "$(echo "$IMG2_PROMPT" | cut -d' ' -f1-3)" "photo2.jpg" "news202"
+          fetch_photo "$(echo "$IMG3_PROMPT" | cut -d' ' -f1-3)" "photo3.jpg" "news303"
 
           python3 make_video.py
           ffmpeg -y -i video_only.mp4 -stream_loop -1 -i bg_music.mp3.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest output.mp4
