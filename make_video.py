@@ -6,9 +6,8 @@ import textwrap
 import urllib.request
 from PIL import Image, ImageDraw, ImageFont
 
-main_headline = os.environ.get("MAIN_HEADLINE", "").strip() or "முக்கிய செய்தி"
-p1_text = os.environ.get("PARA_PART1", "").strip() or "முக்கியச் செய்தி வெளியாகியுள்ளது."
-p2_text = os.environ.get("PARA_PART2", "").strip() or "மேலும் முழு விவரங்கள் கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."
+p1_text = os.environ.get("PARA_PART1", "").strip() or "முக்கியச் செய்தி வெளியாகியுள்ளது. இது குறித்து முழு விவரங்கள் தற்போது வெளியிடப்பட்டுள்ளன."
+p2_text = os.environ.get("PARA_PART2", "").strip() or "மேலும் இது தொடர்பான கூடுதல் தகவல்கள் மற்றும் முழு செய்தி கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."
 
 def get_live_rates():
     gold, silver, petrol, diesel = "Rs.9,250/g", "Rs.108/g", "Rs.100.80/L", "Rs.92.39/L"
@@ -41,7 +40,7 @@ duration = 12.0
 fps = 24
 total_frames = int(fps * duration)
 
-CARD_W, CARD_H = 1040, 520
+CARD_W, CARD_H = 1040, 540
 
 def load_card_photo(fname):
     if os.path.exists(fname) and os.path.getsize(fname) > 1000:
@@ -66,14 +65,13 @@ cards = [c if c is not None else valid_c for c in cards]
 font_en_news = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
 font_en_upd = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
 font_rates = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
-font_ta_headline = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 42)
-font_ta_para = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf", 26)
+font_ta_para = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 36)
 
-GRAD_H = 580
+GRAD_H = 560
 blue_grad = Image.new("RGBA", (1040, GRAD_H), (0, 0, 0, 0))
 g_draw = ImageDraw.Draw(blue_grad)
 for y in range(GRAD_H):
-    alpha = int(255 * ((y / 130.0) ** 1.4)) if y < 130 else 255
+    alpha = int(255 * ((y / 140.0) ** 1.4)) if y < 140 else 255
     ratio = min(1.0, y / float(GRAD_H))
     g_draw.line([(0, y), (1040, y)], fill=(int(5 * (1 - ratio)), int(42 + 25 * (1 - ratio)), int(125 + 65 * (1 - ratio)), alpha))
 
@@ -99,22 +97,14 @@ ts_draw = ImageDraw.Draw(ticker_strip)
 ts_draw.line([(0, 0), (3400, 0)], fill=(230, 0, 35), width=4)
 ts_draw.text((1050, 40), rates_ticker_text + "   |   " + rates_ticker_text, font=font_rates, fill=(215, 0, 30), anchor="lm")
 
-w_head = "\n".join(textwrap.wrap(main_headline, width=23))
-tmp_draw = ImageDraw.Draw(base_template)
-bbox_h = tmp_draw.multiline_textbbox((540, 520), w_head, font=font_ta_headline, align="center", spacing=10)
-head_h = bbox_h[3] - bbox_h[1]
-
-def draw_colored_paragraph(draw_obj, cx, top_y, text_str, highlight_color):
-    lines = textwrap.wrap(text_str, width=44)
-    for idx, line in enumerate(lines[:5]):
-        words = line.split(" ")
-        total_w = sum(draw_obj.textlength(w + " ", font=font_ta_para) for w in words) - draw_obj.textlength(" ", font=font_ta_para)
-        curr_x = cx - (total_w / 2.0)
-        curr_y = top_y + (idx * 38)
-        for w_idx, word in enumerate(words):
-            w_col = highlight_color if (w_idx % 3 == 1 and len(word) > 3) else (245, 248, 255)
-            draw_obj.text((curr_x, curr_y), word, font=font_ta_para, fill=w_col, anchor="la")
-            curr_x += draw_obj.textlength(word + " ", font=font_ta_para)
+# Exact Style from User's Sample Image (6 lines, 175 chars, Alternating Yellow & White lines)
+def draw_sample_style_paragraph(draw_obj, cx, start_y, text_str, accent_color):
+    lines = textwrap.wrap(text_str, width=32)[:6]
+    line_h = 54
+    for idx, line in enumerate(lines):
+        # Line 0 and Line 3 in vibrant Yellow/Cyan; other lines in crisp White
+        col = accent_color if idx in (0, 3) else (255, 255, 255)
+        draw_obj.text((cx, start_y + idx * line_h), line, font=font_ta_para, fill=col, anchor="ma")
 
 ffmpeg_proc = subprocess.Popen([
     "ffmpeg", "-y", "-f", "rawvideo", "-vcodec", "rawvideo", "-s", "1080x1080",
@@ -137,15 +127,17 @@ for f in range(total_frames):
         img_idx = 2
         zoom = 1.0 + 0.12 * ((t - 8.0) / 4.0)
 
-    # 2 Paragraphs change slowly every 6 seconds (0-6s & 6-12s) for easy reading!
+    # 2 Paragraphs change slowly every 6 seconds (0-6s & 6-12s)
     if t < 6.0:
         para_idx = 0
         local_p_t = t
-        active_para, para_accent = p1_text, (0, 235, 255)
+        active_para = p1_text
+        line_accent = (255, 238, 0)     # Bright Yellow (#FFEE00) matching sample image
     else:
         para_idx = 1
         local_p_t = t - 6.0
-        active_para, para_accent = p2_text, (255, 210, 60)
+        active_para = p2_text
+        line_accent = (0, 238, 255)     # Bright Cyan/Yellow alternate for 2nd paragraph
 
     img = base_template.copy()
     draw = ImageDraw.Draw(img)
@@ -162,18 +154,13 @@ for f in range(total_frames):
     else:
         draw.rectangle([20, photo_y, 1060, photo_y + CARD_H], fill=(15, 40, 90))
 
-    grad_y = 420
+    grad_y = 440
     img.paste(blue_grad, (20, grad_y), blue_grad)
     draw = ImageDraw.Draw(img)
 
-    h_ease = 1 - (1 - min(1.0, t / 0.35)) ** 3
-    head_x = int(-360 + 900 * h_ease)
-    y_head_top = grad_y + 105
-    draw.multiline_text((head_x, y_head_top), w_head, font=font_ta_headline, fill=(255, 238, 0), anchor="ma", align="center", spacing=10)
-
     p_ease = 1 - (1 - min(1.0, local_p_t / 0.35)) ** 3
     para_cx = int(1440 - 900 * p_ease) if para_idx == 1 else int(-360 + 900 * p_ease)
-    draw_colored_paragraph(draw, para_cx, y_head_top + head_h + 22, active_para, para_accent)
+    draw_sample_style_paragraph(draw, para_cx, grad_y + 165, active_para, line_accent)
 
     offset_x = int((t * 210) % 1800)
     img.paste(ticker_strip.crop((offset_x, 0, offset_x + 1040, 80)), (20, 1000))
