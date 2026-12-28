@@ -14,46 +14,33 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
       - name: Parse JSON, Fetch Photos & Build 1080x1080 Video
         env:
-          RAW_JSON: ${{ toJson(github.event.client_payload.raw_json) }}
+          PAYLOAD_JSON: ${{ toJson(github.event.client_payload) }}
         run: |
           python3 -c '
           import os, re, json, base64
-          raw = os.environ.get("RAW_JSON", "").strip()
-          if raw.startswith("\"") and raw.endswith("\""):
-              try:
-                  raw = json.loads(raw)
-              except Exception:
-                  raw = raw.strip("\"")
-          try:
-              decoded = base64.b64decode(raw).decode("utf-8")
-              if "{" in decoded:
-                  raw = decoded
-          except Exception:
-              pass
-
+          payload = json.loads(os.environ.get("PAYLOAD_JSON", "{}"))
           data = {}
-          try:
-              parsed = json.loads(raw)
-              if isinstance(parsed, dict):
-                  data = parsed
-              elif isinstance(parsed, str):
-                  cleaned = parsed.replace(chr(96)*3 + "json", "").replace(chr(96)*3, "").strip()
-                  m = re.search(r"\{.*\}", cleaned, flags=re.S)
-                  data = json.loads(m.group(0) if m else cleaned, strict=False)
-          except Exception:
-              cleaned = raw.replace(chr(96)*3 + "json", "").replace(chr(96)*3, "").strip()
-              m = re.search(r"\{.*\}", cleaned, flags=re.S)
-              try:
-                  data = json.loads(m.group(0) if m else cleaned, strict=False)
-              except Exception:
-                  pass
 
-          if not data:
-              cleaned = raw.replace("\\\"", "\"").replace("\\n", "\n")
+          def b64_dec(s):
+              try:
+                  return base64.b64decode(str(s)).decode("utf-8").strip()
+              except Exception:
+                  return str(s).strip()
+
+          if payload.get("b64_mode") == "yes":
               for k in ["full_post", "para_part1", "para_part2", "img1_prompt", "img2_prompt", "img3_prompt", "ticker_tamil"]:
-                  m = re.search(rf"\"{k}\"\s*:\s*\"(.*?)\"(?=\s*,\s*\"|\s*\}})", cleaned, flags=re.S)
-                  if m:
-                      data[k] = m.group(1)
+                  data[k] = b64_dec(payload.get(k, ""))
+          else:
+              raw = payload.get("raw_json", "")
+              if isinstance(raw, dict):
+                  data = raw
+              elif isinstance(raw, str):
+                  cleaned = raw.replace(chr(96)*3 + "json", "").replace(chr(96)*3, "").strip()
+                  m = re.search(r"\{.*\}", cleaned, flags=re.S)
+                  try:
+                      data = json.loads(m.group(0) if m else cleaned, strict=False)
+                  except Exception:
+                      pass
 
           with open("full_post.txt", "w", encoding="utf-8") as f:
               f.write(str(data.get("full_post", "")).strip())
