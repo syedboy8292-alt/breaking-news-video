@@ -12,13 +12,13 @@ jobs:
       - name: Install FFmpeg & Tamil Fonts
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
-      - name: Parse JSON, Generate 3 AI News Photos & Build Video
+      - name: Parse JSON, Generate 3 Content-Matched AI Photos & Build Video
         env:
           PAYLOAD_JSON: ${{ toJson(github.event.client_payload) }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python3 -c '
-          import os, re, json, base64, urllib.request
+          import os, re, json, base64, urllib.request, urllib.parse, subprocess
           payload = json.loads(os.environ.get("PAYLOAD_JSON", "{}"))
           data = {}
 
@@ -58,86 +58,61 @@ jobs:
                   val = str(data.get(k, "")).replace("\n", " ").replace("'\''", "").strip()
                   f.write(f"export {env_name}='\''{val}'\''\n")
 
-          # Generate 3 Custom AI Photos using Google Imagen 3 / Gemini Image API
           api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+          p = "https"
           g_host = "generativelanguage." + "googleapis" + ".com"
+          pol_host = "image." + "pollinations" + ".ai"
+
           prompts = [
-              (data.get("img1_prompt", "breaking news broadcast studio"), "photo1.jpg"),
-              (data.get("img2_prompt", "world news press conference"), "photo2.jpg"),
-              (data.get("img3_prompt", "global economy and city news"), "photo3.jpg"),
+              (data.get("img1_prompt", "breaking news broadcast studio"), "photo1.jpg", 111),
+              (data.get("img2_prompt", "world news press conference"), "photo2.jpg", 222),
+              (data.get("img3_prompt", "global news city report"), "photo3.jpg", 333),
           ]
 
-          if api_key:
-              for idx, (pr, fname) in enumerate(prompts):
-                  full_prompt = f"Photorealistic editorial news photography, {pr}, dramatic lighting, high detail, 16:9 widescreen, no text, no watermark, no logos"
-                  saved = False
-                  # Try Imagen 3 first
-                  try:
-                      url1 = f"https://{g_host}/v1beta/models/imagen-3.0-generate-002:predict?key={api_key}"
-                      body1 = json.dumps({
-                          "instances": [{"prompt": full_prompt}],
-                          "parameters": {"sampleCount": 1, "aspectRatio": "16:9"}
-                      }).encode("utf-8")
-                      req1 = urllib.request.Request(url1, data=body1, headers={"Content-Type": "application/json"})
-                      res1 = json.loads(urllib.request.urlopen(req1, timeout=30).read().decode("utf-8"))
-                      b64_img = res1.get("predictions", [{}])[0].get("bytesBase64Encoded", "")
-                      if b64_img:
-                          with open(fname, "wb") as f:
-                              f.write(base64.b64decode(b64_img))
-                          saved = True
-                          print(f"AI Generated {fname} via Imagen 3")
-                  except Exception as e:
-                      print(f"Imagen 3 note for {fname}:", e)
+          for idx, (pr, fname, seed) in enumerate(prompts):
+              pr_clean = str(pr).strip() or "breaking news studio photography"
+              full_prompt = f"Photorealistic editorial news photography, {pr_clean}, cinematic lighting, high resolution, 16:9 widescreen, no text, no watermark"
+              saved = False
 
-                  # Fallback to Gemini 2.0 Flash Image Generation if Imagen 3 unavailable
-                  if not saved:
+              # 1. Try Google Gemini 2.5 Flash Image (Free Tier Supported)
+              if api_key and not saved:
+                  for model_name in ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
                       try:
-                          url2 = f"https://{g_host}/v1beta/models/gemini-2.0-flash-exp-image-generation:generateContent?key={api_key}"
-                          body2 = json.dumps({
+                          u = f"{p}://{g_host}/v1beta/models/{model_name}:generateContent?key={api_key}"
+                          body = json.dumps({
                               "contents": [{"parts": [{"text": full_prompt}]}],
                               "generationConfig": {"responseModalities": ["IMAGE"]}
                           }).encode("utf-8")
-                          req2 = urllib.request.Request(url2, data=body2, headers={"Content-Type": "application/json"})
-                          res2 = json.loads(urllib.request.urlopen(req2, timeout=30).read().decode("utf-8"))
-                          parts = res2.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                          req = urllib.request.Request(u, data=body, headers={"Content-Type": "application/json"})
+                          res = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8"))
+                          parts = res.get("candidates", [{}])[0].get("content", {}).get("parts", [])
                           for pt in parts:
                               idata = pt.get("inlineData", {}).get("data", "")
                               if idata:
                                   with open(fname, "wb") as f:
                                       f.write(base64.b64decode(idata))
-                                  saved = True
-                                  print(f"AI Generated {fname} via Gemini Flash Image")
-                                  break
-                      except Exception as e2:
-                          print(f"Gemini Flash Image note for {fname}:", e2)
+                                  if os.path.getsize(fname) > 5000:
+                                      saved = True
+                                      print(f"SUCCESS: {fname} generated via {model_name} for prompt: {pr_clean}")
+                                      break
+                          if saved:
+                              break
+                      except Exception as e:
+                          print(f"Note {model_name} ({fname}):", e)
+
+              # 2. Try Free Flux AI Image Generator (100% Content-Matched AI Image!)
+              if not saved:
+                  try:
+                      enc = urllib.parse.quote(full_prompt)
+                      pol_url = f"{p}://{pol_host}/prompt/{enc}?width=1040&height=580&seed={seed}&model=flux&nologo=true"
+                      subprocess.run(["curl", "-sL", "-A", "Mozilla/5.0", pol_url, "-o", fname], timeout=45, check=True)
+                      if os.path.exists(fname) and os.path.getsize(fname) > 5000:
+                          saved = True
+                          print(f"SUCCESS: {fname} generated via Flux AI for prompt: {pr_clean}")
+                  except Exception as e2:
+                      print(f"Note Flux ({fname}):", e2)
           '
           source parsed_env.sh
-
-          # Wikimedia Backup only if AI image quota is exceeded
-          fetch_photo() {
-            local query="$1"
-            local outfile="$2"
-            local fallback_seed="$3"
-            if [ -s "$outfile" ] && [ $(wc -c < "$outfile") -gt 5000 ]; then
-              return
-            fi
-            local encoded=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$query'))")
-            local p="https"
-            local h1="commons.wikimedia.org"
-            local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url|size&iiurlwidth=1024&format=json"
-            local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://${h1}/${q1}" | jq -r '.query.pages[]?.imageinfo[0] | select(.width > .height) | .thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
-            if [ -n "$img_url" ]; then
-              curl -sL -A "NewsPaper360Bot/1.0" "$img_url" -o "$outfile"
-            fi
-            if [ ! -s "$outfile" ] || [ $(wc -c < "$outfile") -lt 5000 ]; then
-              local h2="picsum.photos"
-              curl -sL "${p}://${h2}/seed/${fallback_seed}/1040/540" -o "$outfile"
-            fi
-          }
-
-          fetch_photo "$(echo "$IMG1_PROMPT" | cut -d' ' -f1-3)" "photo1.jpg" "news101"
-          fetch_photo "$(echo "$IMG2_PROMPT" | cut -d' ' -f1-3)" "photo2.jpg" "news202"
-          fetch_photo "$(echo "$IMG3_PROMPT" | cut -d' ' -f1-3)" "photo3.jpg" "news303"
 
           python3 make_video.py
           ffmpeg -y -i video_only.mp4 -stream_loop -1 -i bg_music.mp3.mp3 -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest output.mp4
