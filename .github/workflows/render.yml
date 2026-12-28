@@ -19,6 +19,11 @@ jobs:
           python3 -c '
           import os, re, json
           raw = os.environ.get("RAW_JSON", "").strip()
+          if "\\\"" in raw:
+              try:
+                  raw = json.loads(f"\"{raw}\"")
+              except Exception:
+                  raw = raw.replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\")
           raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.M).strip()
           m = re.search(r"\{.*\}", raw, flags=re.S)
           if m:
