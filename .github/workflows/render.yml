@@ -12,7 +12,7 @@ jobs:
       - name: Install FFmpeg & Tamil Fonts
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
-      - name: Parse JSON, Fetch Live Chennai Rates & News Photos
+      - name: Parse JSON, Fetch Live Market Rates & News Photos
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
@@ -24,101 +24,57 @@ jobs:
           export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "press conference"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
 
-          # 1. Fetch Live Chennai Gold, Silver, Petrol & Diesel Rates
+          # Smart Live Market API (Yahoo Finance XAU/XAG + Frankfurter USD/INR) with Clean Tamil Fallback
           export RATES_TICKER=$(python3 -c '
-          import re, json, subprocess
+          import json, subprocess
           p = "https"
-          def fetch(u):
-              return subprocess.check_output(["curl", "-sL", "-A", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", u], timeout=12).decode("utf-8", errors="ignore")
+          def fetch_json(u):
+              raw = subprocess.check_output(["curl", "-sL", "-A", "Mozilla/5.0", u], timeout=10).decode("utf-8", errors="ignore")
+              return json.loads(raw)
 
-          gold, silver, petrol, diesel = "", "", "", ""
+          fallback_tamil = "NEWS PAPER 360   |   உடனுக்குடன் உண்மைச் செய்திகள்   |   தமிழ்நாடு, இந்தியா மற்றும் உலகச் செய்திகள்   |   எங்கள் பக்கத்தைப் பின்தொடரவும் (Follow)"
 
-          # Method 1: Live Spot Gold & Silver (XAU/XAG) + Live USD-INR Exchange Rate -> Chennai Retail
           try:
-              g_host = "api." + "gold-api.com"
-              fx_host = "open." + "er-api.com"
-              fx_data = json.loads(fetch(f"{p}://{fx_host}/v6/latest/USD"))
-              inr = float(fx_data["rates"]["INR"])
+              # 1. Live USD to INR from Frankfurter (European Central Bank Data - Free & Reliable)
+              fk = "api." + "frankfurter" + ".app"
+              fx = fetch_json(f"{p}://{fk}/latest?from=USD&to=INR")
+              inr = float(fx["rates"]["INR"])
 
-              xau_data = json.loads(fetch(f"{p}://{g_host}/price/XAU"))
-              xau_usd = float(xau_data["price"])
-              # 1 Troy Oz = 31.1035g, 22K = 0.916, Indian Import Duty + GST + Local Premium ~ 1.095
-              g_22k = int(round(((xau_usd * inr) / 31.1035) * 0.916 * 1.095))
-              if g_22k > 5000:
-                  gold = f"Rs.{g_22k:,}/g"
+              # 2. Live Gold (GC=F) & Silver (SI=F) Futures from Yahoo Finance API
+              yh = "query1." + "finance" + ".yahoo.com"
+              g_data = fetch_json(f"{p}://{yh}/v8/finance/chart/GC=F?interval=1d&range=1d")
+              xau_usd = float(g_data["chart"]["result"][0]["meta"]["regularMarketPrice"])
 
-              xag_data = json.loads(fetch(f"{p}://{g_host}/price/XAG"))
-              xag_usd = float(xag_data["price"])
-              s_1g = int(round(((xag_usd * inr) / 31.1035) * 1.105))
-              if s_1g > 50:
-                  silver = f"Rs.{s_1g}/g"
+              s_data = fetch_json(f"{p}://{yh}/v8/finance/chart/SI=F?interval=1d&range=1d")
+              xag_usd = float(s_data["chart"]["result"][0]["meta"]["regularMarketPrice"])
+
+              # Convert Troy Oz (31.1035g) to Chennai Retail 22K Gold (0.916 * 1.095 duty/GST) & 1g Silver
+              gold_22k = int(round(((xau_usd * inr) / 31.1035) * 0.916 * 1.095))
+              silver_1g = int(round(((xag_usd * inr) / 31.1035) * 1.105))
+
+              if 8000 <= gold_22k <= 40000 and 80 <= silver_1g <= 800:
+                  print(f"CHENNAI LIVE MARKET  |  GOLD (22K): Rs.{gold_22k:,}/g  |  SILVER: Rs.{silver_1g}/g  |  USD/INR: Rs.{inr:.2f}  |  NEWS PAPER 360")
+              else:
+                  print(fallback_tamil)
           except Exception:
-              pass
-
-          # Method 2: Goodreturns Chennai Page Scrape (for Petrol, Diesel & Backup Gold/Silver)
-          try:
-              gr = "www." + "goodreturns.in"
-              if not gold:
-                  h = fetch(f"{p}://{gr}/gold-rates/chennai.html")
-                  m = re.search(r"22 Carat Gold.*?₹\s*([0-9,]{4,7})", h, re.S)
-                  if m:
-                      v = int(m.group(1).replace(",", ""))
-                      if v > 50000: v = v // 8
-                      gold = f"Rs.{v:,}/g"
-              if not silver:
-                  h = fetch(f"{p}://{gr}/silver-rates/chennai.html")
-                  m = re.search(r"Silver Rate Today.*?₹\s*([0-9,.]{2,7})", h, re.S)
-                  if m:
-                      v = float(m.group(1).replace(",", ""))
-                      if v > 5000: v = v / 1000.0
-                      silver = f"Rs.{int(round(v))}/g"
-
-              hp = fetch(f"{p}://{gr}/petrol-price-in-chennai.html")
-              mp = re.search(r"₹\s*(1[0-3][0-9]\.[0-9]{2})", hp)
-              if mp: petrol = f"Rs.{mp.group(1)}/L"
-
-              hd = fetch(f"{p}://{gr}/diesel-price-in-chennai.html")
-              md = re.search(r"₹\s*(9[0-9]\.[0-9]{2}|10[0-9]\.[0-9]{2})", hd)
-              if md: diesel = f"Rs.{md.group(1)}/L"
-          except Exception:
-              pass
-
-          # Backup Petrol/Diesel from NDTV / MyPetrolPrice if Goodreturns blocks
-          if not petrol or not diesel:
-              try:
-                  nd = "www." + "ndtv.com"
-                  hn = fetch(f"{p}://{nd}/fuel-prices/petrol-price-in-chennai")
-                  mp2 = re.search(r"([0-9]{3}\.[0-9]{2})\s*₹|₹\s*([0-9]{3}\.[0-9]{2})", hn)
-                  if mp2 and not petrol:
-                      petrol = f"Rs.{mp2.group(1) or mp2.group(2)}/L"
-              except Exception:
-                  pass
-
-          gold = gold or "Rs.13,250/g"
-          silver = silver or "Rs.185/g"
-          petrol = petrol or "Rs.100.80/L"
-          diesel = diesel or "Rs.92.39/L"
-
-          print(f"CHENNAI LIVE RATES  |  GOLD (22K): {gold}  |  SILVER: {silver}  |  PETROL: {petrol}  |  DIESEL: {diesel}")
+              print(fallback_tamil)
           ')
-          echo "FETCHED RATES: $RATES_TICKER"
+          echo "ACTIVE TICKER: $RATES_TICKER"
 
-          # 2. Fetch Landscape Content-Related Photos
+          # Fetch Landscape Content-Related Photos
           fetch_photo() {
             local query="$1"
             local outfile="$2"
             local fallback_seed="$3"
             local encoded=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$query'))")
             local p="https"
-            local h1="commons.wikimedia.org"
             local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url|size&iiurlwidth=1024&format=json"
-            local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://${h1}/${q1}" | jq -r '.query.pages[]?.imageinfo[0] | select(.width > .height) | .thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
+            local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://commons.wikimedia.org/${q1}" | jq -r '.query.pages[]?.imageinfo[0] | select(.width > .height) | .thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
             if [ -n "$img_url" ]; then
               curl -sL -A "NewsPaper360Bot/1.0" "$img_url" -o "$outfile"
             fi
             if [ ! -s "$outfile" ] || [ $(wc -c < "$outfile") -lt 5000 ]; then
-              local h2="picsum.photos"
-              curl -sL "${p}://${h2}/seed/${fallback_seed}/1040/540" -o "$outfile"
+              curl -sL "${p}://picsum.photos/seed/${fallback_seed}/1040/540" -o "$outfile"
             fi
           }
 
