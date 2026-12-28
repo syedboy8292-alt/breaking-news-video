@@ -12,7 +12,7 @@ jobs:
       - name: Install FFmpeg & Tamil Fonts
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
-      - name: Parse JSON, Fetch Live Market Rates & News Photos
+      - name: Parse JSON, Fetch Photos & Build 1080x1080 Video
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
@@ -22,46 +22,9 @@ jobs:
           export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "breaking news"')
           export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "world news"')
           export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "press conference"')
+          export TICKER_TAMIL=$(echo "$CLEAN_JSON" | jq -r '.ticker_tamil // "நியூஸ் பேப்பர் 360 *** உடனுக்குடன் உண்மைச் செய்திகள் *** தமிழ்நாடு இந்தியா மற்றும் உலகச் செய்திகள் *** எங்கள் பக்கத்தைப் பின்தொடரவும்"')
           echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
 
-          # Smart Live Market API (Yahoo Finance XAU/XAG + Frankfurter USD/INR) with Clean Tamil Fallback
-          export RATES_TICKER=$(python3 -c '
-          import json, subprocess
-          p = "https"
-          def fetch_json(u):
-              raw = subprocess.check_output(["curl", "-sL", "-A", "Mozilla/5.0", u], timeout=10).decode("utf-8", errors="ignore")
-              return json.loads(raw)
-
-          fallback_tamil = "NEWS PAPER 360   |   உடனுக்குடன் உண்மைச் செய்திகள்   |   தமிழ்நாடு, இந்தியா மற்றும் உலகச் செய்திகள்   |   எங்கள் பக்கத்தைப் பின்தொடரவும் (Follow)"
-
-          try:
-              # 1. Live USD to INR from Frankfurter (European Central Bank Data - Free & Reliable)
-              fk = "api." + "frankfurter" + ".app"
-              fx = fetch_json(f"{p}://{fk}/latest?from=USD&to=INR")
-              inr = float(fx["rates"]["INR"])
-
-              # 2. Live Gold (GC=F) & Silver (SI=F) Futures from Yahoo Finance API
-              yh = "query1." + "finance" + ".yahoo.com"
-              g_data = fetch_json(f"{p}://{yh}/v8/finance/chart/GC=F?interval=1d&range=1d")
-              xau_usd = float(g_data["chart"]["result"][0]["meta"]["regularMarketPrice"])
-
-              s_data = fetch_json(f"{p}://{yh}/v8/finance/chart/SI=F?interval=1d&range=1d")
-              xag_usd = float(s_data["chart"]["result"][0]["meta"]["regularMarketPrice"])
-
-              # Convert Troy Oz (31.1035g) to Chennai Retail 22K Gold (0.916 * 1.095 duty/GST) & 1g Silver
-              gold_22k = int(round(((xau_usd * inr) / 31.1035) * 0.916 * 1.095))
-              silver_1g = int(round(((xag_usd * inr) / 31.1035) * 1.105))
-
-              if 8000 <= gold_22k <= 40000 and 80 <= silver_1g <= 800:
-                  print(f"CHENNAI LIVE MARKET  |  GOLD (22K): Rs.{gold_22k:,}/g  |  SILVER: Rs.{silver_1g}/g  |  USD/INR: Rs.{inr:.2f}  |  NEWS PAPER 360")
-              else:
-                  print(fallback_tamil)
-          except Exception:
-              print(fallback_tamil)
-          ')
-          echo "ACTIVE TICKER: $RATES_TICKER"
-
-          # Fetch Landscape Content-Related Photos
           fetch_photo() {
             local query="$1"
             local outfile="$2"
