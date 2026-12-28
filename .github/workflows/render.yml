@@ -16,14 +16,35 @@ jobs:
         env:
           RAW_JSON: ${{ github.event.client_payload.raw_json }}
         run: |
-          CLEAN_JSON=$(echo "$RAW_JSON" | sed 's/```json//g; s/```//g')
-          export PARA_PART1=$(echo "$CLEAN_JSON" | jq -r '.para_part1 // .main_headline // "முக்கியச் செய்தி வெளியாகியுள்ளது."')
-          export PARA_PART2=$(echo "$CLEAN_JSON" | jq -r '.para_part2 // "மேலும் முழு விவரங்கள் கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."')
-          export IMG1_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img1_prompt // "breaking news"')
-          export IMG2_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img2_prompt // "world news"')
-          export IMG3_PROMPT=$(echo "$CLEAN_JSON" | jq -r '.img3_prompt // "press conference"')
-          export TICKER_TAMIL=$(echo "$CLEAN_JSON" | jq -r '.ticker_tamil // "நியூஸ் பேப்பர் 360 *** உடனுக்குடன் உண்மைச் செய்திகள் *** தமிழ்நாடு இந்தியா மற்றும் உலகச் செய்திகள் *** எங்கள் பக்கத்தைப் பின்தொடரவும்"')
-          echo "$CLEAN_JSON" | jq -r '.full_post // ""' > full_post.txt
+          python3 -c '
+          import os, re, json
+          raw = os.environ.get("RAW_JSON", "").strip()
+          raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.M).strip()
+          m = re.search(r"\{.*\}", raw, flags=re.S)
+          if m:
+              raw = m.group(0)
+          try:
+              data = json.loads(raw, strict=False)
+          except Exception:
+              fixed = re.sub(r"\r?\n", " ", raw)
+              data = json.loads(fixed, strict=False)
+
+          with open("full_post.txt", "w", encoding="utf-8") as f:
+              f.write(data.get("full_post", ""))
+
+          with open("parsed_env.sh", "w", encoding="utf-8") as f:
+              for k, env_name in [
+                  ("para_part1", "PARA_PART1"),
+                  ("para_part2", "PARA_PART2"),
+                  ("img1_prompt", "IMG1_PROMPT"),
+                  ("img2_prompt", "IMG2_PROMPT"),
+                  ("img3_prompt", "IMG3_PROMPT"),
+                  ("ticker_tamil", "TICKER_TAMIL"),
+              ]:
+                  val = str(data.get(k, "")).replace("\n", " ").replace("'\''", "")
+                  f.write(f"export {env_name}='\''{val}'\''\n")
+          '
+          source parsed_env.sh
 
           fetch_photo() {
             local query="$1"
@@ -31,13 +52,15 @@ jobs:
             local fallback_seed="$3"
             local encoded=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$query'))")
             local p="https"
+            local h1="commons.wikimedia.org"
             local q1="w/api.php?action=query&generator=search&gsrsearch=filetype:bitmap+${encoded}&gsrnamespace=6&gsrlimit=12&prop=imageinfo&iiprop=url|size&iiurlwidth=1024&format=json"
-            local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://commons.wikimedia.org/${q1}" | jq -r '.query.pages[]?.imageinfo[0] | select(.width > .height) | .thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
+            local img_url=$(curl -sL -A "NewsPaper360Bot/1.0" "${p}://${h1}/${q1}" | jq -r '.query.pages[]?.imageinfo[0] | select(.width > .height) | .thumburl // empty' | grep -iE '\.(jpg|jpeg|png)' | head -n 1)
             if [ -n "$img_url" ]; then
               curl -sL -A "NewsPaper360Bot/1.0" "$img_url" -o "$outfile"
             fi
             if [ ! -s "$outfile" ] || [ $(wc -c < "$outfile") -lt 5000 ]; then
-              curl -sL "${p}://picsum.photos/seed/${fallback_seed}/1040/540" -o "$outfile"
+              local h2="picsum.photos"
+              curl -sL "${p}://${h2}/seed/${fallback_seed}/1040/540" -o "$outfile"
             fi
           }
 
