@@ -1,4 +1,5 @@
 import os
+import re
 import math
 import subprocess
 import textwrap
@@ -6,9 +7,12 @@ from PIL import Image, ImageDraw, ImageFont
 
 p1_text = os.environ.get("PARA_PART1", "").strip() or "முக்கியச் செய்தி வெளியாகியுள்ளது. இது குறித்து முழு விவரங்கள் தற்போது வெளியிடப்பட்டுள்ளன."
 p2_text = os.environ.get("PARA_PART2", "").strip() or "மேலும் இது தொடர்பான கூடுதல் தகவல்கள் மற்றும் முழு செய்தி கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."
-rates_ticker_text = os.environ.get("RATES_TICKER", "").strip() or "NEWS PAPER 360   |   உடனுக்குடன் உண்மைச் செய்திகள்   |   தமிழ்நாடு, இந்தியா மற்றும் உலகச் செய்திகள்"
+raw_ticker = os.environ.get("TICKER_TAMIL", "").strip()
+# Remove any English characters so NotoSansTamil never shows empty boxes
+clean_ticker = re.sub(r"[A-Za-z|]", " ", raw_ticker).strip()
+if len(clean_ticker) < 10:
+    clean_ticker = "நியூஸ் பேப்பர் 360 *** உடனுக்குடன் உண்மைச் செய்திகள் *** தமிழ்நாடு இந்தியா மற்றும் உலகச் செய்திகள் *** எங்கள் பக்கத்தைப் பின்தொடரவும்"
 
-# 16 Seconds (8s for Para 1 + 8s for Para 2 so 250 characters are easy to read!)
 duration = 16.0
 fps = 24
 total_frames = int(fps * duration)
@@ -66,12 +70,11 @@ if logo_file:
     user_logo = raw_logo.resize((l_w, l_h), Image.Resampling.LANCZOS)
     base_template.paste(user_logo, (1050 - l_w, 13 + (84 - l_h) // 2), user_logo)
 
-ticker_strip = Image.new("RGB", (5200, 80), (255, 255, 255))
+ticker_strip = Image.new("RGB", (5600, 80), (255, 255, 255))
 ts_draw = ImageDraw.Draw(ticker_strip)
-ts_draw.line([(0, 0), (5200, 0)], fill=(230, 0, 35), width=4)
-ts_draw.text((1050, 40), rates_ticker_text + "   |   " + rates_ticker_text, font=font_rates, fill=(215, 0, 30), anchor="lm")
+ts_draw.line([(0, 0), (5600, 0)], fill=(230, 0, 35), width=4)
+ts_draw.text((1050, 40), clean_ticker + "   ***   " + clean_ticker, font=font_rates, fill=(215, 0, 30), anchor="lm")
 
-# Optimized for 250 Characters (Up to 7 lines, alternating highlight on lines 1 & 4)
 def draw_sample_style_paragraph(draw_obj, cx, start_y, text_str, accent_color):
     lines = textwrap.wrap(text_str, width=38)[:7]
     line_h = 46
@@ -89,7 +92,6 @@ for f in range(total_frames):
     t = f / fps
     pulse = 0.5 + 0.5 * math.sin(t * 7.0)
 
-    # 3 Photos change across 16s (0-5.3s, 5.3-10.6s, 10.6-16s)
     if t < 5.33:
         img_idx = 0
         zoom = 1.0 + 0.10 * (t / 5.33)
@@ -100,7 +102,6 @@ for f in range(total_frames):
         img_idx = 2
         zoom = 1.0 + 0.10 * ((t - 10.66) / 5.34)
 
-    # 2 Paragraphs (250 chars each): 0-8s & 8-16s
     if t < 8.0:
         para_idx = 0
         local_p_t = t
@@ -136,7 +137,7 @@ for f in range(total_frames):
     para_cx = int(1440 - 900 * p_ease) if para_idx == 1 else int(-360 + 900 * p_ease)
     draw_sample_style_paragraph(draw, para_cx, grad_y + 135, active_para, line_accent)
 
-    offset_x = int((t * 230) % 2500)
+    offset_x = int((t * 230) % 2700)
     img.paste(ticker_strip.crop((offset_x, 0, offset_x + 1040, 80)), (20, 1000))
 
     ffmpeg_proc.stdin.write(img.tobytes())
