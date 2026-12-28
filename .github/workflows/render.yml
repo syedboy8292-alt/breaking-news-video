@@ -14,34 +14,24 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu fonts-noto-core python3-pil libraqm0 jq curl
       - name: Parse JSON, Fetch Photos & Build 1080x1080 Video
         env:
-          RAW_JSON: ${{ github.event.client_payload.raw_json }}
+          RAW_JSON: ${{ toJson(github.event.client_payload.raw_json) }}
         run: |
           python3 -c '
           import os, re, json
           raw = os.environ.get("RAW_JSON", "").strip()
           data = {}
 
-          # Try decoding multiple layers of escaping from Make.com or Activepieces
-          candidates = [raw]
           try:
-              candidates.append(json.loads(f"\"{raw}\""))
-          except Exception:
-              pass
-          candidates.append(raw.replace("\\\"", "\"").replace("\\n", "\n").replace("\\\\", "\\"))
+              parsed = json.loads(raw)
+              if isinstance(parsed, dict):
+                  data = parsed
+              elif isinstance(parsed, str):
+                  cleaned = parsed.replace(chr(96)*3 + "json", "").replace(chr(96)*3, "").strip()
+                  m = re.search(r"\{.*\}", cleaned, flags=re.S)
+                  data = json.loads(m.group(0) if m else cleaned, strict=False)
+          except Exception as e:
+              print("JSON note:", e)
 
-          for cand in candidates:
-              cleaned = cand.replace(chr(96)*3 + "json", "").replace(chr(96)*3, "").strip()
-              m = re.search(r"\{.*\}", cleaned, flags=re.S)
-              s = m.group(0) if m else cleaned
-              try:
-                  obj = json.loads(s, strict=False)
-                  if isinstance(obj, dict) and obj:
-                      data = obj
-                      break
-              except Exception:
-                  pass
-
-          # Direct field extraction fallback if JSON quotes were broken
           if not data:
               cleaned = raw.replace("\\\"", "\"").replace("\\n", "\n")
               for k in ["full_post", "para_part1", "para_part2", "img1_prompt", "img2_prompt", "img3_prompt", "ticker_tamil"]:
