@@ -12,12 +12,12 @@ clean_ticker = re.sub(r"[A-Za-z|]", " ", raw_ticker).strip()
 if len(clean_ticker) < 10:
     clean_ticker = "நியூஸ் பேப்பர் 360 *** உடனுக்குடன் உண்மைச் செய்திகள் *** தமிழ்நாடு இந்தியா மற்றும் உலகச் செய்திகள் *** எங்கள் பக்கத்தைப் பின்தொடரவும்"
 
-# 20 Seconds total (10s per 360-char paragraph so viewers can comfortably read all 9 lines)
-duration = 20.0
+duration = 16.0
 fps = 24
 total_frames = int(fps * duration)
 
-CARD_W, CARD_H = 1040, 500
+# Larger Photo Box (580px height) so Image looks big & clear!
+CARD_W, CARD_H = 1040, 580
 
 def load_card_photo(fname):
     if os.path.exists(fname) and os.path.getsize(fname) > 1000:
@@ -45,11 +45,12 @@ font_en_upd = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bo
 font_rates = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 30)
 font_ta_para = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 30)
 
-GRAD_H = 610
+# Compact Blue Box (390px height starting lower at y=610 so Photo stays BIG!)
+GRAD_H = 390
 blue_grad = Image.new("RGBA", (1040, GRAD_H), (0, 0, 0, 0))
 g_draw = ImageDraw.Draw(blue_grad)
 for y in range(GRAD_H):
-    alpha = int(255 * ((y / 110.0) ** 1.4)) if y < 110 else 255
+    alpha = int(255 * ((y / 80.0) ** 1.4)) if y < 80 else 255
     ratio = min(1.0, y / float(GRAD_H))
     g_draw.line([(0, y), (1040, y)], fill=(int(5 * (1 - ratio)), int(42 + 25 * (1 - ratio)), int(125 + 65 * (1 - ratio)), alpha))
 
@@ -75,12 +76,12 @@ ts_draw = ImageDraw.Draw(ticker_strip)
 ts_draw.line([(0, 0), (5600, 0)], fill=(230, 0, 35), width=4)
 ts_draw.text((1050, 40), clean_ticker + "   ***   " + clean_ticker, font=font_rates, fill=(215, 0, 30), anchor="lm")
 
-# Fills the entire blue box (Up to 10 lines, ~360 characters, alternating color highlights on lines 1, 4, 7)
-def draw_full_blue_box_text(draw_obj, cx, start_y, text_str, accent_color):
-    lines = textwrap.wrap(text_str, width=41)[:10]
-    line_h = 46
+# Compact 6-line fit inside the smaller Blue Box (No empty blue space!)
+def draw_compact_blue_text(draw_obj, cx, start_y, text_str, accent_color):
+    lines = textwrap.wrap(text_str, width=41)[:6]
+    line_h = 45
     for idx, line in enumerate(lines):
-        col = accent_color if idx in (0, 3, 6) else (255, 255, 255)
+        col = accent_color if idx in (0, 3) else (255, 255, 255)
         draw_obj.text((cx, start_y + idx * line_h), line, font=font_ta_para, fill=col, anchor="ma")
 
 ffmpeg_proc = subprocess.Popen([
@@ -93,24 +94,24 @@ for f in range(total_frames):
     t = f / fps
     pulse = 0.5 + 0.5 * math.sin(t * 7.0)
 
-    if t < 6.66:
+    if t < 5.33:
         img_idx = 0
-        zoom = 1.0 + 0.10 * (t / 6.66)
-    elif t < 13.33:
+        zoom = 1.0 + 0.10 * (t / 5.33)
+    elif t < 10.66:
         img_idx = 1
-        zoom = 1.10 - 0.10 * ((t - 6.66) / 6.66)
+        zoom = 1.10 - 0.10 * ((t - 5.33) / 5.33)
     else:
         img_idx = 2
-        zoom = 1.0 + 0.10 * ((t - 13.33) / 6.67)
+        zoom = 1.0 + 0.10 * ((t - 10.66) / 5.34)
 
-    if t < 10.0:
+    if t < 8.0:
         para_idx = 0
         local_p_t = t
         active_para = p1_text
         line_accent = (255, 238, 0)
     else:
         para_idx = 1
-        local_p_t = t - 10.0
+        local_p_t = t - 8.0
         active_para = p2_text
         line_accent = (0, 238, 255)
 
@@ -130,13 +131,14 @@ for f in range(total_frames):
     else:
         draw.rectangle([20, photo_y, 1060, photo_y + CARD_H], fill=(15, 40, 90))
 
-    grad_y = 390
+    # Lower start (grad_y=610) -> BIG Image on top, Compact Blue Box at bottom!
+    grad_y = 610
     img.paste(blue_grad, (20, grad_y), blue_grad)
     draw = ImageDraw.Draw(img)
 
     p_ease = 1 - (1 - min(1.0, local_p_t / 0.35)) ** 3
     para_cx = int(1440 - 900 * p_ease) if para_idx == 1 else int(-360 + 900 * p_ease)
-    draw_full_blue_box_text(draw, para_cx, grad_y + 115, active_para, line_accent)
+    draw_compact_blue_text(draw, para_cx, grad_y + 85, active_para, line_accent)
 
     offset_x = int((t * 230) % 2700)
     img.paste(ticker_strip.crop((offset_x, 0, offset_x + 1040, 80)), (20, 1000))
