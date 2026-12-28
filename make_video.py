@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 p1_text = os.environ.get("PARA_PART1", "").strip() or "முக்கியச் செய்தி வெளியாகியுள்ளது. இது குறித்து முழு விவரங்கள் தற்போது வெளியிடப்பட்டுள்ளன."
 p2_text = os.environ.get("PARA_PART2", "").strip() or "மேலும் இது தொடர்பான கூடுதல் தகவல்கள் மற்றும் முழு செய்தி கீழே உள்ள பதிவில் கொடுக்கப்பட்டுள்ளன."
-rates_ticker_text = os.environ.get("RATES_TICKER", "").strip() or "CHENNAI LIVE RATES  |  GOLD (22K)  |  SILVER  |  PETROL  |  DIESEL"
+rates_ticker_text = os.environ.get("RATES_TICKER", "").strip() or "NEWS PAPER 360   |   உடனுக்குடன் உண்மைச் செய்திகள்   |   தமிழ்நாடு, இந்தியா மற்றும் உலகச் செய்திகள்"
 
 duration = 12.0
 fps = 24
@@ -37,7 +37,7 @@ cards = [c if c is not None else valid_c for c in cards]
 
 font_en_news = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
 font_en_upd = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
-font_rates = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
+font_rates = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 30)
 font_ta_para = ImageFont.truetype("/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf", 36)
 
 GRAD_H = 560
@@ -65,9 +65,9 @@ if logo_file:
     user_logo = raw_logo.resize((l_w, l_h), Image.Resampling.LANCZOS)
     base_template.paste(user_logo, (1050 - l_w, 13 + (84 - l_h) // 2), user_logo)
 
-ticker_strip = Image.new("RGB", (4600, 80), (255, 255, 255))
+ticker_strip = Image.new("RGB", (5200, 80), (255, 255, 255))
 ts_draw = ImageDraw.Draw(ticker_strip)
-ts_draw.line([(0, 0), (4600, 0)], fill=(230, 0, 35), width=4)
+ts_draw.line([(0, 0), (5200, 0)], fill=(230, 0, 35), width=4)
 ts_draw.text((1050, 40), rates_ticker_text + "   |   " + rates_ticker_text, font=font_rates, fill=(215, 0, 30), anchor="lm")
 
 def draw_sample_style_paragraph(draw_obj, cx, start_y, text_str, accent_color):
@@ -132,7 +132,7 @@ for f in range(total_frames):
     para_cx = int(1440 - 900 * p_ease) if para_idx == 1 else int(-360 + 900 * p_ease)
     draw_sample_style_paragraph(draw, para_cx, grad_y + 165, active_para, line_accent)
 
-    offset_x = int((t * 230) % 2350)
+    offset_x = int((t * 230) % 2500)
     img.paste(ticker_strip.crop((offset_x, 0, offset_x + 1040, 80)), (20, 1000))
 
     ffmpeg_proc.stdin.write(img.tobytes())
