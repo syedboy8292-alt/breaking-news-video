@@ -22,26 +22,44 @@ jobs:
           payload = json.loads(os.environ.get("PAYLOAD_JSON", "{}"))
           data = {}
 
-          def b64_dec(s):
-              try:
-                  return base64.b64decode(str(s)).decode("utf-8").strip()
-              except Exception:
-                  return str(s).strip()
+          def smart_extract(val, key_name=""):
+              s = str(val).strip()
+              if not s:
+                  return ""
+              # Try base64 decode only if it has no spaces/braces
+              if "{" not in s and " " not in s and len(s) > 12:
+                  try:
+                      dec = base64.b64decode(s).decode("utf-8").strip()
+                      if dec:
+                          s = dec
+                  except Exception:
+                      pass
+              # If s itself contains the whole JSON object, extract the specific key!
+              if "\"full_post\"" in s or "\"para_part1\"" in s:
+                  cleaned = s.replace(chr(96)*3 + "json", "").replace(chr(96)*3, "").strip()
+                  m = re.search(r"\{.*\}", cleaned, flags=re.S)
+                  js = m.group(0) if m else cleaned
+                  try:
+                      obj = json.loads(js, strict=False)
+                      if isinstance(obj, dict) and key_name in obj:
+                          return str(obj[key_name]).strip()
+                  except Exception:
+                      if key_name:
+                          km = re.search(rf"\"{key_name}\"\s*:\s*\"(.*?)\"(?=\s*,\s*\"|\s*\}})", js, flags=re.S)
+                          if km:
+                              return km.group(1).replace("\\n", "\n").replace("\\\"", "\"").strip()
+              return s
 
           if payload.get("b64_mode") == "yes":
               for k in ["full_post", "para_part1", "para_part2", "img1_prompt", "img2_prompt", "img3_prompt", "ticker_tamil"]:
-                  data[k] = b64_dec(payload.get(k, ""))
+                  data[k] = smart_extract(payload.get(k, ""), k)
           else:
               raw = payload.get("raw_json", "")
               if isinstance(raw, dict):
                   data = raw
               elif isinstance(raw, str):
-                  cleaned = raw.replace(chr(96)*3 + "json", "").replace(chr(96)*3, "").strip()
-                  m = re.search(r"\{.*\}", cleaned, flags=re.S)
-                  try:
-                      data = json.loads(m.group(0) if m else cleaned, strict=False)
-                  except Exception:
-                      pass
+                  for k in ["full_post", "para_part1", "para_part2", "img1_prompt", "img2_prompt", "img3_prompt", "ticker_tamil"]:
+                      data[k] = smart_extract(raw, k)
 
           with open("full_post.txt", "w", encoding="utf-8") as f:
               f.write(str(data.get("full_post", "")).strip())
@@ -74,7 +92,6 @@ jobs:
               full_prompt = f"Photorealistic editorial news photography, {pr_clean}, cinematic lighting, high resolution, 16:9 widescreen, no text, no watermark"
               saved = False
 
-              # 1. Try Google Gemini 2.5 Flash Image (Free Tier Supported)
               if api_key and not saved:
                   for model_name in ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
                       try:
@@ -93,14 +110,12 @@ jobs:
                                       f.write(base64.b64decode(idata))
                                   if os.path.getsize(fname) > 5000:
                                       saved = True
-                                      print(f"SUCCESS: {fname} generated via {model_name} for prompt: {pr_clean}")
                                       break
                           if saved:
                               break
-                      except Exception as e:
-                          print(f"Note {model_name} ({fname}):", e)
+                      except Exception:
+                          pass
 
-              # 2. Try Free Flux AI Image Generator (100% Content-Matched AI Image!)
               if not saved:
                   try:
                       enc = urllib.parse.quote(full_prompt)
@@ -108,9 +123,8 @@ jobs:
                       subprocess.run(["curl", "-sL", "-A", "Mozilla/5.0", pol_url, "-o", fname], timeout=45, check=True)
                       if os.path.exists(fname) and os.path.getsize(fname) > 5000:
                           saved = True
-                          print(f"SUCCESS: {fname} generated via Flux AI for prompt: {pr_clean}")
-                  except Exception as e2:
-                      print(f"Note Flux ({fname}):", e2)
+                  except Exception:
+                      pass
           '
           source parsed_env.sh
 
